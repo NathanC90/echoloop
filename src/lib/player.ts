@@ -53,16 +53,28 @@ function audioPlayer(url: string, lesson: Lesson): Player {
       el.currentTime = cues[from].start
 
       return new Promise<void>((resolve) => {
-        // One seek for the whole range rather than one per cue - re-seeking between
-        // adjacent lines makes continuous listening stutter audibly.
-        void el.play().catch(() => resolve())
         let current = -1
-        const tick = () => {
-          if (mine !== token) return resolve()
+        let frame = 0
+        let guard: ReturnType<typeof setTimeout> | undefined
+        let done = false
+
+        const finish = () => {
+          if (done) return
+          done = true
+          cancelAnimationFrame(frame)
+          clearTimeout(guard)
+          el.removeEventListener('timeupdate', check)
+          el.removeEventListener('ended', check)
+          resolve()
+        }
+
+        function check() {
+          if (done) return
+          if (mine !== token) return finish()
           const t = el.currentTime
           if (el.ended || t >= cues[to].end - 0.02) {
             el.pause()
-            return resolve()
+            return finish()
           }
           let idx = current === -1 ? from : current
           while (idx < to && t >= cues[idx].end) idx++
@@ -70,9 +82,35 @@ function audioPlayer(url: string, lesson: Lesson): Player {
             current = idx
             onCue?.(idx)
           }
-          requestAnimationFrame(tick)
         }
-        requestAnimationFrame(tick)
+
+        /*
+         * Three things drive the boundary check, because no one of them is enough.
+         *
+         * `timeupdate` and `ended` are the correctness layer: media events keep firing
+         * in a backgrounded tab. requestAnimationFrame does not — browsers suspend it
+         * for hidden pages — and it used to be the only thing here, so switching tabs
+         * mid-line meant the cue end was never noticed and playback ran on into the
+         * following lines. It now only smooths the highlight while the page is visible.
+         *
+         * `timeupdate` throttles to roughly once a second when hidden, so a one-shot
+         * timer sized to the range bounds how far playback can overshoot.
+         */
+        el.addEventListener('timeupdate', check)
+        el.addEventListener('ended', check)
+
+        const smooth = () => {
+          if (done) return
+          check()
+          if (!done) frame = requestAnimationFrame(smooth)
+        }
+        frame = requestAnimationFrame(smooth)
+
+        guard = setTimeout(check, ((cues[to].end - cues[from].start) / rate) * 1000 + 60)
+
+        // One seek for the whole range rather than one per cue - re-seeking between
+        // adjacent lines makes continuous listening stutter audibly.
+        void el.play().catch(finish)
       })
     },
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Lesson, Stage } from '../types.ts'
 import { STAGES } from '../types.ts'
 import { findLesson } from '../lib/lessons.ts'
@@ -120,6 +120,23 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
     setStage(lesson.id, next)
   }
 
+  const tabRefs = useRef<Partial<Record<Stage, HTMLButtonElement | null>>>({})
+
+  const onTabKeys = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const at = STAGES.indexOf(stage)
+    const to =
+      event.key === 'ArrowRight' ? (at + 1) % STAGES.length
+      : event.key === 'ArrowLeft' ? (at - 1 + STAGES.length) % STAGES.length
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? STAGES.length - 1
+      : -1
+    if (to === -1) return
+    event.preventDefault()
+    goStage(STAGES[to])
+    // All four buttons stay mounted, so focus can move before React re-renders.
+    tabRefs.current[STAGES[to]]?.focus()
+  }
+
   const goCue = (next: number) => {
     const clamped = Math.max(0, Math.min(next, lesson.cues.length - 1))
     stop()
@@ -165,13 +182,27 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
         </div>
       </div>
 
-      <div className="stages" role="tablist">
+      {/*
+        A real tab pattern, not just the roles. It previously announced "tab" to a
+        screen reader while providing none of what that promises: no panel association,
+        and no arrow-key navigation, so the advertised keyboard model simply did not
+        work. Only the selected tab is in the tab order — arrow keys move between them,
+        which is what the role tells users to expect.
+      */}
+      <div className="stages" role="tablist" aria-label={t.stagesLabel}>
         {STAGES.map((s) => (
           <button
             key={s}
+            id={`stage-tab-${s}`}
+            ref={(node) => {
+              tabRefs.current[s] = node
+            }}
             role="tab"
             className="stage-tab"
             aria-selected={stage === s}
+            aria-controls="stage-panel"
+            tabIndex={stage === s ? 0 : -1}
+            onKeyDown={onTabKeys}
             onClick={() => goStage(s)}
           >
             {t[s]}
@@ -179,7 +210,12 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
         ))}
       </div>
 
-      <div className="panel">
+      <div
+        className="panel"
+        id="stage-panel"
+        role="tabpanel"
+        aria-labelledby={`stage-tab-${stage}`}
+      >
         <p className="stage-desc">{t[`${stage}Desc`]}</p>
 
         {stage === 'blind' && <BlindStage {...shared} onDone={() => goStage('close')} />}

@@ -29,6 +29,7 @@ const COPY = {
     voiceTip: 'macOS 內建語音預設是壓縮版本。到「系統設定 → 輔助使用 → 朗讀內容 → 系統語音 → 管理語音」下載加強版，音質會明顯提升。',
 
     // Stages
+    stagesLabel: '練習階段',
     blind: '盲聽',
     close: '精聽',
     shadow: '跟讀',
@@ -122,6 +123,7 @@ const COPY = {
     voiceChange: 'Change voice',
     voiceTip: 'macOS ships compact voices by default. Download the Enhanced ones under System Settings → Accessibility → Spoken Content → System Voice → Manage Voices for a clear step up in quality.',
 
+    stagesLabel: 'Practice stages',
     blind: 'Blind listen',
     close: 'Close listen',
     shadow: 'Shadow',
