@@ -391,6 +391,32 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 }
 .note.warn { border-left-color: var(--weak); }
 
+.voice-note { padding: 12px 14px; }
+.voice-summary { margin: 0; }
+.voice-summary b { color: var(--ink); font-weight: 600; }
+
+.linkbtn {
+  border: none;
+  background: none;
+  padding: 0 0 1px;
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  font-size: inherit;
+}
+.linkbtn:hover { border-bottom-color: var(--accent); }
+
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.voice-row > span { color: var(--ink-dim); white-space: nowrap; }
+.voice-row .select { flex: 1; min-width: 150px; width: auto; padding: 8px 11px; }
+.voice-row .btn { padding: 8px 14px; white-space: nowrap; }
+
+.voice-tip { margin: 10px 0 0; font-size: 0.78rem; color: var(--ink-faint); line-height: 1.5; }
+
 .recording-dot {
   display: inline-block;
   width: 9px; height: 9px;

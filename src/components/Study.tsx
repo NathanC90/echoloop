@@ -2,10 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lesson, Stage } from '../types.ts'
 import { STAGES } from '../types.ts'
 import { findLesson } from '../lib/lessons.ts'
-import { createPlayer, useVoiceStatus } from '../lib/player.ts'
+import { createPlayer, previewVoice, useRankedVoices, useVoiceStatus } from '../lib/player.ts'
 import { recognitionSupported, startAttempt, type Attempt, type Session } from '../lib/speech.ts'
 import { band, joinsWithSpaces, scoreAttempt, type Score } from '../lib/score.ts'
-import { progressFor, reattachAudio, recordScore, setCue, setStage, useStore } from '../lib/store.ts'
+import {
+  progressFor,
+  reattachAudio,
+  recordScore,
+  setCue,
+  setStage,
+  setVoice,
+  useStore,
+} from '../lib/store.ts'
 import { useCopy, type Copy } from '../lib/i18n.ts'
 import { navigate } from '../lib/useRoute.ts'
 
@@ -149,8 +157,8 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
 
         {noVoice && <p className="note warn">{t.noVoice}</p>}
         {lesson.needsAudio && <ReattachNote lesson={lesson} t={t} />}
-        {lesson.source.kind === 'tts' && !noVoice && !lesson.needsAudio && (
-          <p className="note">{t.voiceHint}</p>
+        {lesson.source.kind === 'tts' && !noVoice && (
+          <VoicePicker lang={lesson.lang} sample={lesson.cues[cue]?.text ?? ''} t={t} />
         )}
       </div>
     </>
@@ -535,6 +543,103 @@ function MicNotes({ mic, t }: { mic: Mic; t: Copy }) {
     return <p className="note warn">{t.noMic}</p>
   }
   return null
+}
+
+/* ------------------------------------------------------------ voice picker */
+
+/**
+ * Lives here, next to the playback the learner is reacting to, rather than in a
+ * settings screen — the moment you want a different voice is the moment you hear a bad
+ * one. The choice is saved per language, so setting it once covers every lesson in it.
+ */
+function VoicePicker({ lang, sample, t }: { lang: string; sample: string; t: Copy }) {
+  const [open, setOpen] = useState(false)
+  const { voices: chosen } = useStore()
+  const ranked = useRankedVoices(lang)
+
+  // Nothing to choose between: say what is being used and leave it at that.
+  if (ranked.length < 2) return <p className="note">{t.voiceHint}</p>
+
+  // A stored choice can outlive the voice itself — a different machine, or one
+  // uninstalled since. Playback already falls back to the ranking, so the UI has to
+  // agree with it rather than keep naming a voice that is not being used.
+  const stored = chosen[lang] ?? ''
+  const current = ranked.some((r) => r.voice.name === stored) ? stored : ''
+  const activeName = current || ranked[0].voice.name
+
+  const recommended = ranked.filter((r) => r.recommended)
+  const others = ranked.filter((r) => !r.recommended)
+
+  return (
+    <div className="note voice-note">
+      {!open ? (
+        <p className="voice-summary">
+          {t.voiceHint} — <b>{stripLocale(activeName)}</b>{' '}
+          <button className="linkbtn" onClick={() => setOpen(true)}>
+            {t.voiceChange}
+          </button>
+        </p>
+      ) : (
+        <>
+          <label className="voice-row" htmlFor="voice">
+            <span>{t.voiceLabel}</span>
+            <select
+              id="voice"
+              className="select"
+              value={current}
+              onChange={(e) => setVoice(lang, e.target.value)}
+            >
+              <option value="">
+                {t.voiceAuto} — {stripLocale(ranked[0].voice.name)}
+              </option>
+              {recommended.length > 0 && (
+                <optgroup label={t.voiceRecommended}>
+                  {recommended.map((r) => (
+                    <option key={r.voice.name} value={r.voice.name}>
+                      {voiceLabel(r.voice, lang)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {others.length > 0 && (
+                <optgroup label={t.voiceOther}>
+                  {others.map((r) => (
+                    <option key={r.voice.name} value={r.voice.name}>
+                      {voiceLabel(r.voice, lang)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <button
+              className="btn"
+              onClick={() => previewVoice(sample || 'Hello.', lang, activeName)}
+            >
+              ▶ {t.voicePreview}
+            </button>
+          </label>
+          <p className="voice-tip">{t.voiceTip}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** "Kyoko (日文（日本）)" -> "Kyoko". The platform's localised suffix is noise. */
+function stripLocale(name: string): string {
+  return name.replace(/\s*\(.*$/, '').trim() || name
+}
+
+/**
+ * The list covers the whole language, not just the lesson's region, so English offers
+ * Samantha, Daniel, Karen, Moira, Rishi and Tessa — genuinely useful when you want to
+ * train on a particular accent. Regions other than the lesson's are tagged, without
+ * which the shared character voices appear as indistinguishable duplicates.
+ */
+function voiceLabel(voice: SpeechSynthesisVoice, lang: string): string {
+  const bare = stripLocale(voice.name)
+  const region = voice.lang.replace('_', '-')
+  return region.toLowerCase() === lang.toLowerCase() ? bare : `${bare} · ${region}`
 }
 
 /* ---------------------------------------------------------------- reattach */

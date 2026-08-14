@@ -41,6 +41,19 @@ rhythm but *not* the mess of real connected speech — elision, false starts, ac
 That's what importing your own audio is for, and it's the main reason the import screen
 exists rather than being an afterthought.
 
+**Voice quality varies by device, and the app is opinionated about it.** Browsers hand
+back their voice list alphabetically and with almost no quality metadata — on a real
+macOS machine, 1 of 180 voices carried `default`, none were network voices, none were
+named "Enhanced". Picking the first match therefore gets you *Albert*, a 1990s novelty
+voice, for English. `voices.ts` ranks instead: Apple ships one cast of character voices
+(Eddy, Flo, Grandma, Grandpa, Reed, Rocko, Sandy, Shelley) across every language beside
+exactly one narrator, so demoting the cast resolves 20+ languages with no per-language
+table. You can override the choice per language, with a preview, and the list doubles as
+an accent menu — English offers Samantha, Daniel, Karen, Moira, Rishi and Tessa.
+
+Even so, **client-side speech synthesis cannot be made consistent across devices.** The
+only real fix is shipping audio files, which is why that's on the list below.
+
 **Pronunciation scoring has no acoustic model.** It uses the Web Speech API as the
 judge: the browser transcribes your attempt, and Needleman-Wunsch alignment against the
 target sentence marks exactly which words didn't come through. So the number measures

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { pickVoice, type VoiceLike } from './voices.ts'
+import { pickVoice, rankVoices, type VoiceLike } from './voices.ts'
 
 /**
  * The voice lists below are copied verbatim from a real macOS 15 machine
@@ -100,6 +100,40 @@ assert.equal(
   'Google हिन्दी',
   'network voices preferred where they exist',
 )
+
+// --- rankVoices, which drives the picker -----------------------------------
+// The picker must not re-implement the denylist, so it reads the same ranking.
+const ranked = rankVoices(enUS, 'en-US')
+assert.equal(ranked.length, enUS.length, 'every en-US voice is offered, none hidden outright')
+assert.equal(ranked[0].voice.name, 'Samantha', 'best first, and it agrees with pickVoice')
+assert.equal(ranked[0].voice, pickVoice(enUS, 'en-US'), 'rankVoices[0] IS the auto choice')
+assert.equal(ranked[0].recommended, true)
+// Character and novelty voices are still selectable, just flagged and sunk.
+assert.equal(ranked.at(-1)?.recommended, false, 'the worst entry is not recommended')
+assert.equal(
+  ranked.filter((r) => r.recommended).map((r) => r.voice.name).join(),
+  'Samantha',
+  'only the real narrator is recommended out of 28 en-US voices',
+)
+// Recommended entries all sort ahead of non-recommended ones.
+const firstUnrecommended = ranked.findIndex((r) => !r.recommended)
+assert.ok(
+  ranked.slice(firstUnrecommended).every((r) => !r.recommended),
+  'no recommended voice appears below an unrecommended one',
+)
+
+// Languages whose only options are character voices still offer them, none recommended.
+const castOnly = rankVoices(cast('ja-JP'), 'ja-JP')
+assert.equal(castOnly.length, APPLE_CAST.length)
+assert.ok(castOnly.every((r) => !r.recommended), 'character voices are never recommended')
+
+assert.deepEqual(rankVoices([], 'en-US'), [], 'no voices, no rows')
+assert.deepEqual(rankVoices(enUS, 'ar-SA'), [], 'other languages are filtered out entirely')
+
+// Ranking must not disturb the caller's array either.
+const namesBefore = enUS.map((x) => x.name)
+rankVoices(enUS, 'en-US')
+assert.deepEqual(enUS.map((x) => x.name), namesBefore, 'rankVoices does not reorder its input')
 
 // --- behaves itself --------------------------------------------------------
 assert.equal(pickVoice(enUS, 'en-US'), pickVoice(enUS, 'en-US'), 'deterministic')

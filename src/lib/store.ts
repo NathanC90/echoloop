@@ -25,9 +25,15 @@ export type State = {
   progress: Record<string, LessonProgress>
   imported: Lesson[]
   uiLang: 'zh-TW' | 'en'
+  /**
+   * Chosen voice name per language tag, e.g. `{ 'ja-JP': 'Kyoko' }`. Keyed by language
+   * rather than by lesson: a preference for how Japanese should sound holds across
+   * every Japanese lesson. Absent means "let the ranking decide".
+   */
+  voices: Record<string, string>
 }
 
-const EMPTY: State = { progress: {}, imported: [], uiLang: 'zh-TW' }
+const EMPTY: State = { progress: {}, imported: [], uiLang: 'zh-TW', voices: {} }
 
 function load(): State {
   try {
@@ -44,6 +50,7 @@ function load(): State {
           : lesson,
       ),
       uiLang: parsed.uiLang === 'en' ? 'en' : 'zh-TW',
+      voices: parsed.voices ?? {},
     }
   } catch {
     return EMPTY // corrupt or unavailable storage must not brick the app
@@ -128,6 +135,19 @@ export function reattachAudio(id: string, url: string) {
 
 export function setUiLang(uiLang: State['uiLang']) {
   set({ ...state, uiLang })
+}
+
+/** Pass an empty name to clear the choice and go back to automatic ranking. */
+export function setVoice(lang: string, voiceName: string) {
+  const voices = { ...state.voices }
+  if (voiceName) voices[lang] = voiceName
+  else delete voices[lang]
+  set({ ...state, voices })
+}
+
+/** Read outside React: playback needs this at speak time, not at render time. */
+export function chosenVoice(lang: string): string | undefined {
+  return state.voices[lang]
 }
 
 /** Percentage of a lesson's cues with a passing best score, for the library cards. */

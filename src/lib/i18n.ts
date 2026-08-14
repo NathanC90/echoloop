@@ -20,6 +20,13 @@ const COPY = {
     completion: '完成度',
     noVoice: '你的裝置沒有安裝這個語言的語音，請改用匯入音檔的方式練習。',
     voiceHint: '此課程由裝置內建語音朗讀',
+    voiceLabel: '朗讀語音',
+    voiceAuto: '自動選擇',
+    voiceRecommended: '建議',
+    voiceOther: '其他（角色與特效語音）',
+    voicePreview: '試聽',
+    voiceChange: '更換語音',
+    voiceTip: 'macOS 內建語音預設是壓縮版本。到「系統設定 → 輔助使用 → 朗讀內容 → 系統語音 → 管理語音」下載加強版，音質會明顯提升。',
 
     // Stages
     blind: '盲聽',
@@ -107,6 +114,13 @@ const COPY = {
     completion: 'Complete',
     noVoice: 'Your device has no voice installed for this language. Import an audio file to study it instead.',
     voiceHint: 'Spoken by your device’s built-in voice',
+    voiceLabel: 'Voice',
+    voiceAuto: 'Automatic',
+    voiceRecommended: 'Recommended',
+    voiceOther: 'Other (character and novelty voices)',
+    voicePreview: 'Preview',
+    voiceChange: 'Change voice',
+    voiceTip: 'macOS ships compact voices by default. Download the Enhanced ones under System Settings → Accessibility → Spoken Content → System Voice → Manage Voices for a clear step up in quality.',
 
     blind: 'Blind listen',
     close: 'Close listen',

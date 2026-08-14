@@ -85,6 +85,33 @@ function scoreVoice(voice: VoiceLike, lang: string): number {
   return score
 }
 
+export type RankedVoice<T> = {
+  voice: T
+  /** Fit to read a lesson: neither a novelty nor a character voice. */
+  recommended: boolean
+}
+
+/**
+ * Every voice that can speak `lang`, best first.
+ *
+ * Nothing is hidden — a learner may well prefer a voice this policy ranks low, and on
+ * some languages the character voices are all there is. They are sunk and flagged, not
+ * removed. The picker reads this so it never has to know the denylist itself.
+ */
+export function rankVoices<T extends VoiceLike>(
+  voices: readonly T[],
+  lang: string,
+): RankedVoice<T>[] {
+  const base = normaliseLang(lang).split('-')[0]
+  return voices
+    .filter((voice) => normaliseLang(voice.lang).split('-')[0] === base)
+    .map((voice, index) => ({ voice, index, score: scoreVoice(voice, lang) }))
+    // Copy first, then sort: the caller's array must survive untouched. Ties fall back
+    // to the original index so the ordering is stable across reloads.
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ voice, score }) => ({ voice, recommended: score >= 0 }))
+}
+
 /**
  * Best available voice for `lang`, or undefined if the device has none for it.
  *
@@ -93,20 +120,5 @@ function scoreVoice(voice: VoiceLike, lang: string): number {
  * is what drives the "no voice installed" warning.
  */
 export function pickVoice<T extends VoiceLike>(voices: readonly T[], lang: string): T | undefined {
-  const base = normaliseLang(lang).split('-')[0]
-  const candidates = voices.filter((voice) => normaliseLang(voice.lang).split('-')[0] === base)
-  if (!candidates.length) return undefined
-
-  let best = candidates[0]
-  let bestScore = scoreVoice(best, lang)
-  // A plain scan rather than a sort: it leaves the caller's array untouched and keeps
-  // ties resolving to the earliest entry, so the choice is stable across reloads.
-  for (let i = 1; i < candidates.length; i++) {
-    const score = scoreVoice(candidates[i], lang)
-    if (score > bestScore) {
-      best = candidates[i]
-      bestScore = score
-    }
-  }
-  return best
+  return rankVoices(voices, lang)[0]?.voice
 }

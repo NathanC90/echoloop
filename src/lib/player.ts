@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { Lesson } from '../types.ts'
-import { pickVoice } from './voices.ts'
+import { pickVoice, rankVoices, type RankedVoice } from './voices.ts'
+import { chosenVoice } from './store.ts'
 
 type PlayOptions = {
   rate?: number
@@ -190,8 +191,32 @@ export function useVoiceStatus(lang: string): VoiceStatus {
   return voiceFor(lang) ? 'ready' : 'missing'
 }
 
-/** Ranking policy lives in `voices.ts`, where it is pure and checked against real
- *  device data. This module only supplies the list. */
+/**
+ * Ranking policy lives in `voices.ts`, where it is pure and checked against real device
+ * data. This module supplies the list and honours the learner's override.
+ *
+ * Read at speak time, not at player construction, so changing the voice mid-lesson
+ * takes effect on the very next line. A saved name that is no longer installed — a
+ * different machine, an uninstalled voice — quietly falls back to the ranking instead
+ * of failing to speak.
+ */
 function voiceFor(lang: string): SpeechSynthesisVoice | undefined {
-  return pickVoice(voices, lang)
+  const chosen = chosenVoice(lang)
+  return (chosen && voices.find((v) => v.name === chosen)) || pickVoice(voices, lang)
+}
+
+/** Speaks a sample in one specific voice, for the picker's preview button. */
+export function previewVoice(text: string, lang: string, voiceName: string) {
+  speechSynthesis.cancel()
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.lang = lang
+  const voice = voices.find((v) => v.name === voiceName) ?? pickVoice(voices, lang)
+  if (voice) utterance.voice = voice
+  speechSynthesis.speak(utterance)
+}
+
+/** Every voice available for `lang`, best first, re-rendering once the list loads. */
+export function useRankedVoices(lang: string): RankedVoice<SpeechSynthesisVoice>[] {
+  const loaded = useSyncExternalStore(subscribeVoices, voicesSnapshot, voicesSnapshot)
+  return useMemo(() => rankVoices(loaded, lang), [loaded, lang])
 }
