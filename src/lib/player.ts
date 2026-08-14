@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { Lesson } from '../types.ts'
 
 export type PlayOptions = {
@@ -136,19 +137,44 @@ function speak(text: string, lang: string, rate: number): Promise<void> {
 
 /* ----------------------------------------------------------------- voices */
 
-/** Voices load asynchronously and are empty on first paint in most browsers. */
-export function voicesReady(): Promise<SpeechSynthesisVoice[]> {
-  const now = speechSynthesis.getVoices()
-  if (now.length) return Promise.resolve(now)
-  return new Promise((resolve) => {
-    const finish = () => resolve(speechSynthesis.getVoices())
-    speechSynthesis.addEventListener('voiceschanged', finish, { once: true })
-    setTimeout(finish, 1500) // Safari sometimes never fires the event
-  })
+/**
+ * The voice list is empty on first paint and fills in asynchronously, so it has to be
+ * something React can subscribe to. Reading it directly during render meant the very
+ * first render decided there was no voice for the language and nothing ever revisited
+ * that, showing a false "no voice installed" warning on a perfectly capable device.
+ */
+let voices: SpeechSynthesisVoice[] = []
+const voiceListeners = new Set<() => void>()
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const sync = () => {
+    const next = speechSynthesis.getVoices()
+    if (next.length === voices.length) return
+    voices = next
+    voiceListeners.forEach((fn) => fn())
+  }
+  speechSynthesis.addEventListener('voiceschanged', sync)
+  sync()
+  // Safari populates the list without ever firing the event.
+  setTimeout(sync, 300)
+  setTimeout(sync, 1500)
+}
+
+export function subscribeVoices(fn: () => void) {
+  voiceListeners.add(fn)
+  return () => voiceListeners.delete(fn)
+}
+
+/** Stable reference between changes, as useSyncExternalStore requires. */
+export function voicesSnapshot(): SpeechSynthesisVoice[] {
+  return voices
+}
+
+export function useVoices(): SpeechSynthesisVoice[] {
+  return useSyncExternalStore(subscribeVoices, voicesSnapshot, voicesSnapshot)
 }
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
-  const voices = speechSynthesis.getVoices()
   const base = lang.split('-')[0].toLowerCase()
   return (
     voices.find((v) => v.lang.replace('_', '-').toLowerCase() === lang.toLowerCase()) ??
@@ -156,9 +182,18 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
   )
 }
 
-/** Whether this device can speak a language at all - drives the "no voice" warning. */
+/**
+ * Whether this device can speak a language at all - drives the "no voice" warning.
+ * Call `useVoices()` in the same component so the answer is re-checked once the voice
+ * list has actually loaded.
+ */
 export function hasVoiceFor(lang: string): boolean {
   return Boolean(pickVoice(lang))
+}
+
+/** True until the voice list has loaded; suppresses the warning while we do not know. */
+export function voicesPending(): boolean {
+  return voices.length === 0
 }
 
 export const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window

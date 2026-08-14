@@ -91,6 +91,15 @@ export function scoreAttempt(expected: string, heard: string, lang: string): Sco
   return { percent, tokens, extras }
 }
 
+/**
+ * Whether tokens should be re-joined with spaces when the scored sentence is rendered
+ * back. Chinese and Japanese tokenise per character, so joining those with spaces would
+ * display 我 想 要 一 杯 咖 啡 instead of a sentence.
+ */
+export function joinsWithSpaces(lang: string): boolean {
+  return !NO_WORD_SPACES.test(lang)
+}
+
 /** Bands used for colour and copy. 100% is not the goal; being understood is. */
 export function band(percent: number): 'strong' | 'fair' | 'weak' {
   if (percent >= 85) return 'strong'

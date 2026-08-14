@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lesson, Stage } from '../types.ts'
 import { STAGES } from '../types.ts'
 import { findLesson } from '../lib/lessons.ts'
-import { createPlayer, hasVoiceFor, ttsSupported } from '../lib/player.ts'
+import { createPlayer, hasVoiceFor, ttsSupported, useVoices, voicesPending } from '../lib/player.ts'
 import { recognitionSupported, startAttempt, type Attempt, type Session } from '../lib/speech.ts'
-import { band, scoreAttempt, type Score } from '../lib/score.ts'
+import { band, joinsWithSpaces, scoreAttempt, type Score } from '../lib/score.ts'
 import { progressFor, reattachAudio, recordScore, setCue, setStage, useStore } from '../lib/store.ts'
 import { useCopy, type Copy } from '../lib/i18n.ts'
 import { navigate } from '../lib/useRoute.ts'
@@ -87,7 +87,9 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
     setCue(lesson.id, clamped)
   }
 
-  const noVoice = lesson.source.kind === 'tts' && ttsSupported && !hasVoiceFor(lesson.lang)
+  useVoices() // re-render once the browser's voice list has loaded
+  const noVoice =
+    lesson.source.kind === 'tts' && ttsSupported && !voicesPending() && !hasVoiceFor(lesson.lang)
 
   if (finished) {
     return (
@@ -300,11 +302,11 @@ function CloseStage(props: StageProps) {
           {playing ? t.stop : t.replay}
         </button>
         <button className="btn" onClick={() => setShowText((v) => !v)}>
-          {showText ? t.hide : t.revealText}
+          {showText ? t.hideText : t.revealText}
         </button>
         {line.translation && (
           <button className="btn" onClick={() => setShowTranslation((v) => !v)}>
-            {showTranslation ? t.hide : t.revealTranslation}
+            {showTranslation ? t.hideTranslation : t.revealTranslation}
           </button>
         )}
         <RatePicker rate={rate} setRate={setRate} t={t} />
@@ -380,19 +382,26 @@ function ScoreStage(props: StageProps) {
   const mic = useMic(lesson.lang)
   const { reset } = mic
   const [score, setScore] = useState<Score | null>(null)
+  const [nothingHeard, setNothingHeard] = useState(false)
 
   useEffect(() => {
     setScore(null)
+    setNothingHeard(false)
     reset()
   }, [cue, reset])
 
   const attempt = async () => {
     const result = await mic.finish()
-    if (result?.heard == null) return
+    // The recogniser stays silent rather than returning an empty string when it picks
+    // nothing up. Say so - otherwise stopping the recording just does nothing visible.
+    if (result?.heard == null) return setNothingHeard(true)
+    setNothingHeard(false)
     const next = scoreAttempt(line.text, result.heard, lesson.lang)
     setScore(next)
     recordScore(lesson.id, line.id, next.percent)
   }
+
+  const gap = joinsWithSpaces(lesson.lang) ? ' ' : ''
 
   const hint = score && { strong: t.scoreStrong, fair: t.scoreFair, weak: t.scoreWeak }[band(score.percent)]
 
@@ -412,7 +421,7 @@ function ScoreStage(props: StageProps) {
             {score.tokens.map((tok, i) => (
               <span key={i} className={tok.hit ? '' : 'miss'}>
                 {tok.token}
-                {i < score.tokens.length - 1 ? ' ' : ''}
+                {i < score.tokens.length - 1 ? gap : ''}
               </span>
             ))}
           </p>
@@ -460,6 +469,7 @@ function ScoreStage(props: StageProps) {
       </div>
 
       {!recognitionSupported && <p className="note warn">{t.noRecognition}</p>}
+      {nothingHeard && mic.attempt?.error === undefined && <p className="note warn">{t.noSpeech}</p>}
       <MicNotes mic={mic} t={t} />
       <CueNav {...props} onDone={props.onDone} />
     </>

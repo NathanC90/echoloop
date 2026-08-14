@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useRoute } from './lib/useRoute.ts'
 import { useStore, setUiLang } from './lib/store.ts'
 import { useCopy } from './lib/i18n.ts'
-import { voicesReady } from './lib/player.ts'
 import Library from './components/Library.tsx'
 import Study from './components/Study.tsx'
 import Import from './components/Import.tsx'
@@ -24,12 +23,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = uiLang
   }, [uiLang])
-
-  // Kick the voice list awake once at startup: it loads asynchronously, and without
-  // this the first lesson opened would find an empty list and fall back to a wrong voice.
-  useEffect(() => {
-    void voicesReady()
-  }, [])
 
   return (
     <div className="shell">

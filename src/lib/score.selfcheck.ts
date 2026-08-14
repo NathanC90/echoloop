@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scoreAttempt, tokenize, band } from './score.ts'
+import { scoreAttempt, tokenize, band, joinsWithSpaces } from './score.ts'
 
 // --- tokenize --------------------------------------------------------------
 assert.deepEqual(tokenize('Hello, world!', 'en-US'), ['hello', 'world'], 'punctuation and case dropped')
@@ -60,6 +60,14 @@ assert.ok(reordered.percent > 0, 'but shared words still earn credit')
 // --- CJK end to end --------------------------------------------------------
 const zh = scoreAttempt('我想要一杯咖啡', '我想要一杯茶', 'zh-TW')
 assert.ok(zh.percent > 60 && zh.percent < 100, 'one wrong character is partial credit, not all-or-nothing')
+
+// --- display joining -------------------------------------------------------
+// Rejoining per-character tokens with spaces would render 我 想 要 一 杯 咖 啡.
+assert.equal(joinsWithSpaces('en-US'), true)
+assert.equal(joinsWithSpaces('ko-KR'), true, 'korean is word-segmented and keeps its spaces')
+assert.equal(joinsWithSpaces('zh-TW'), false)
+assert.equal(joinsWithSpaces('ja-JP'), false)
+assert.equal(joinsWithSpaces('th-TH'), false)
 
 // --- bands -----------------------------------------------------------------
 assert.equal(band(100), 'strong')

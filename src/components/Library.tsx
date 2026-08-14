@@ -53,9 +53,11 @@ function LessonCard({ lesson, label }: { lesson: Lesson; label: string }) {
       </div>
       <h3 lang={lesson.lang}>{lesson.title}</h3>
       <p>{lesson.blurb}</p>
-      <div className="meter" role="presentation">
-        <i style={{ width: `${pct}%` }} />
-      </div>
+      {pct > 0 && (
+        <div className="meter" role="presentation">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+      )}
     </a>
   )
 }
