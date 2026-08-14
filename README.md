@@ -83,6 +83,16 @@ known biases worth keeping in mind:
   processing. Where it's missing, shadowing still works as record-and-compare and the UI
   says scoring is off rather than showing a fake number.
 
+**YouTube lessons drive an embed, they do not download anything.** Paste a link on the
+import screen and the four stages work over the video through YouTube's official IFrame
+Player API — seek, play, rate and position are driven programmatically. No audio is
+extracted, so the creator keeps the view and nothing breaches YouTube's terms. The costs
+are honest ones: these lessons need a connection, the player must be genuinely on screen
+(it is blurred rather than hidden during blind listen, so burned-in subtitles cannot spoil
+the stage), and YouTube only accepts playback rates from a fixed menu, so 0.6× and 0.8×
+snap to 0.5× and 0.75×. Bring your own transcript; timed SRT/VTT gives exact line
+boundaries, plain text can only be estimated.
+
 **Imported audio is kept in IndexedDB.** A `blob:` URL cannot survive a reload, so the
 file itself is stored and re-attached on startup — localStorage is the wrong home for
 it, both because Blobs don't belong in it and because a podcast blows past a 5 MB quota.

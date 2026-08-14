@@ -12,10 +12,13 @@ export type Cue = {
  * Where the sound comes from. `tts` is spoken by the browser's own voices, which is
  * what lets a lesson exist in any language without hosting an audio file. `audio`
  * points at a real file — a bundled asset or an object URL from an imported file.
+ * `youtube` drives an embedded player through YouTube's own IFrame API: nothing is
+ * downloaded or extracted, and it is the one source that requires the network.
  */
 export type LessonSource =
   | { kind: 'tts' }
   | { kind: 'audio'; url: string }
+  | { kind: 'youtube'; videoId: string }
 
 export type Lesson = {
   id: string

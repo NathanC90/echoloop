@@ -78,6 +78,11 @@ const COPY = {
     // Import
     importTitle: '匯入你自己的內容',
     importIntro: '選一個音檔或影片，再貼上對應的字幕。支援 SRT、VTT，或一行一句的純文字。',
+    youtubeLabel: 'YouTube 影片網址',
+    youtubeNote: '貼上任一支 YouTube 影片的網址即可用它來練習。影片會以官方嵌入播放器播放，不會下載任何檔案，因此這類課程需要連網。',
+    youtubeBad: '這不是有效的 YouTube 影片網址。',
+    youtubeOk: (id: string) => `已辨識影片：${id}`,
+    youtubeTimingNote: '純文字字幕只能估算時間軸。建議使用附時間碼的 SRT／VTT 字幕，句子切分才會準確。',
     importAudio: '選擇音檔／影片',
     importTranscriptFile: '選擇字幕檔',
     transcriptLabel: '字幕內容',
@@ -173,6 +178,11 @@ const COPY = {
 
     importTitle: 'Import your own content',
     importIntro: 'Pick an audio or video file, then paste its subtitles. SRT, VTT, or one sentence per line.',
+    youtubeLabel: 'YouTube video URL',
+    youtubeNote: 'Paste any YouTube link to study from it. The video plays in the official embedded player and nothing is downloaded, so these lessons need a connection.',
+    youtubeBad: 'That is not a valid YouTube video URL.',
+    youtubeOk: (id: string) => `Video recognised: ${id}`,
+    youtubeTimingNote: 'Plain text can only be timed by estimate. Use timed SRT/VTT subtitles for accurate line boundaries.',
     importAudio: 'Choose audio / video',
     importTranscriptFile: 'Choose subtitle file',
     transcriptLabel: 'Transcript',

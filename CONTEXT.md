@@ -17,8 +17,10 @@ translation. The unit everything else counts in: progress, scores, navigation.
 _Avoid_: subtitle, line, sentence, segment
 
 **Source**:
-Where a Lesson's sound comes from — either a real audio file or the device's own
-speech synthesis. A Lesson always has exactly one.
+Where a Lesson's sound comes from — a real audio file, the device's own speech
+synthesis, or an embedded YouTube video. A Lesson always has exactly one. Each is an
+adapter behind the same Player interface, which is why adding YouTube changed no
+existing playback code.
 _Avoid_: media, track, provider
 
 **Target language**:

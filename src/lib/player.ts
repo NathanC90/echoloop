@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import type { Lesson } from '../types.ts'
 import { pickVoice, rankVoices, type RankedVoice } from './voices.ts'
 import { chosenVoice } from './store.ts'
+import { createEmbed, nearestRate } from './youtube.ts'
 
 type PlayOptions = {
   rate?: number
@@ -22,13 +23,23 @@ export type Player = {
   /** Seconds into the lesson, and its total length. Both zero for synthesised speech. */
   position(): { at: number; total: number }
   seek(seconds: number): void
+  /**
+   * A surface the source needs on screen, for the one source that has a picture.
+   * Callers mount it if present; the other two sources leave it undefined.
+   */
+  readonly element?: HTMLElement
   dispose(): void
 }
 
 export function createPlayer(lesson: Lesson): Player {
-  return lesson.source.kind === 'audio'
-    ? audioPlayer(lesson.source.url, lesson)
-    : ttsPlayer(lesson)
+  switch (lesson.source.kind) {
+    case 'audio':
+      return audioPlayer(lesson.source.url, lesson)
+    case 'youtube':
+      return youtubePlayer(lesson.source.videoId, lesson)
+    default:
+      return ttsPlayer(lesson)
+  }
 }
 
 /* ------------------------------------------------------------------ audio */
@@ -127,6 +138,89 @@ function audioPlayer(url: string, lesson: Lesson): Player {
         // One seek for the whole range rather than one per cue - re-seeking between
         // adjacent lines makes continuous listening stutter audibly.
         void el.play().catch(finish)
+      })
+    },
+  }
+}
+
+/* ---------------------------------------------------------------- youtube */
+
+/**
+ * The same contract as the other two, over an embedded YouTube player.
+ *
+ * The differences that matter are all consequences of not owning the media element.
+ * There is no `timeupdate` to listen for, so position is polled; the API only accepts
+ * playback rates from a fixed menu, so requested rates are snapped; and the player is
+ * not usable until it reports ready, so every method waits on that first.
+ */
+function youtubePlayer(videoId: string, lesson: Lesson): Player {
+  const embed = createEmbed(videoId)
+  let token = 0
+
+  const control = async () => {
+    await embed.ready
+    return embed.player()
+  }
+
+  return {
+    canSeek: true,
+    element: embed.element,
+    position() {
+      const yt = embed.player()
+      if (!yt) return { at: 0, total: 0 }
+      // Both throw if called on a player mid-teardown; a zero reads as "not ready".
+      try {
+        return { at: yt.getCurrentTime(), total: yt.getDuration() }
+      } catch {
+        return { at: 0, total: 0 }
+      }
+    },
+    seek(seconds) {
+      embed.player()?.seekTo(seconds, true)
+    },
+    stop() {
+      token++
+      embed.player()?.pauseVideo()
+    },
+    dispose() {
+      token++
+      embed.destroy()
+    },
+    async play(from, to, { rate = 1, onCue } = {}) {
+      const mine = ++token
+      const cues = lesson.cues
+      if (!cues[from] || !cues[to]) return
+
+      const yt = await control()
+      // Awaiting the API gives a newer play() time to supersede this one.
+      if (!yt || mine !== token) return
+
+      yt.setPlaybackRate(nearestRate(rate, yt.getAvailablePlaybackRates()))
+      yt.seekTo(cues[from].start, true)
+      yt.playVideo()
+
+      await new Promise<void>((resolve) => {
+        let current = -1
+        // Polled, because an iframe player exposes no time events. 100ms is well inside
+        // the tolerance the boundary check already allows for.
+        const timer = setInterval(() => {
+          if (mine !== token) {
+            clearInterval(timer)
+            return resolve()
+          }
+          const at = embed.player()?.getCurrentTime() ?? 0
+          if (at >= cues[to].end - 0.02) {
+            clearInterval(timer)
+            embed.player()?.pauseVideo()
+            return resolve()
+          }
+          let idx = from
+          while (idx < to && at >= cues[idx].end) idx++
+          if (idx !== current) {
+            current = idx
+            onCue?.(idx)
+          }
+        }, 100)
       })
     },
   }

@@ -85,6 +85,19 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
     [],
   )
 
+  /**
+   * A YouTube lesson brings its own element. It is built imperatively by the API, so
+   * React adopts the node rather than rendering it — and YouTube requires its player be
+   * genuinely on screen, so this is a real slot in the layout, not a hidden one.
+   */
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const surface = player().element
+    const slot = stageRef.current
+    if (!surface || !slot || slot.contains(surface)) return
+    slot.appendChild(surface)
+  }, [player])
+
   // Each play run takes a ticket; a run that has been superseded stops touching state.
   const run = useRef(0)
 
@@ -250,6 +263,14 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
         aria-labelledby={`stage-tab-${stage}`}
       >
         <p className="stage-desc">{t[`${stage}Desc`]}</p>
+
+        {/* Blurred during blind listen: burned-in subtitles would defeat the stage,
+            and the video is still playing and still visible, just not readable. */}
+        <div
+          ref={stageRef}
+          className={`stage-surface${stage === 'blind' ? ' veiled' : ''}`}
+          aria-hidden={stage === 'blind'}
+        />
 
         {stage === 'blind' && <BlindStage {...shared} onDone={() => goStage('close')} />}
         {stage === 'close' && <CloseStage {...shared} onDone={() => goStage('shadow')} />}
