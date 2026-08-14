@@ -1,4 +1,5 @@
 import type { Cue, Lesson } from '../types.ts'
+import { LESSON_AUDIO } from './lesson-audio.ts'
 
 /**
  * Starter lessons.
@@ -23,7 +24,29 @@ function cues(pairs: [string, string][]): Cue[] {
   }))
 }
 
-export const LESSONS: Lesson[] = [
+/**
+ * Attaches rendered audio to a lesson when `npm run audio` has produced some.
+ *
+ * Lessons stay authored as plain text and gain audio at load, so the content is
+ * editable by hand and the generated half is never merged into it. A lesson with no
+ * rendered file simply keeps reading itself aloud through the device's voice, which is
+ * what still makes it possible to add a language by typing sentences.
+ */
+function withAudio(lesson: Lesson): Lesson {
+  const audio = LESSON_AUDIO[lesson.id]
+  if (!audio || audio.cues.length !== lesson.cues.length) return lesson
+  // BASE_URL, not a bare path: the app is served from a subdirectory on GitHub Pages and
+  // an absolute "/audio/..." would 404 there. It only exists under Vite, and the audio
+  // build script imports this module in plain Node, where `env` is undefined.
+  const base = import.meta.env?.BASE_URL ?? '/'
+  return {
+    ...lesson,
+    source: { kind: 'audio', url: `${base}audio/${lesson.id}.m4a` },
+    cues: lesson.cues.map((cue, i) => ({ ...cue, ...audio.cues[i] })),
+  }
+}
+
+const AUTHORED: Lesson[] = [
   {
     id: 'en-cafe',
     title: 'Ordering at a café',
@@ -177,6 +200,8 @@ export const LESSONS: Lesson[] = [
     ]),
   },
 ]
+
+export const LESSONS: Lesson[] = AUTHORED.map(withAudio)
 
 /** Languages offered on the import screen, and the label shown for each. */
 export const IMPORT_LANGS: { code: string; label: string }[] = [

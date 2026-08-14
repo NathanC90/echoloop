@@ -27,19 +27,33 @@ npm run check   # self-checks for the pure logic
 npm run build   # typecheck + production build
 ```
 
+```bash
+npm run audio   # re-render the starter lessons (macOS only; output is committed)
+```
+
+`npm run audio` renders each lesson with `say` and `afconvert`, choosing the voice with
+the app's own ranking so an installed **Enhanced** variant is picked up automatically.
+Timings are *measured*, not estimated: each line is rendered alone so its exact sample
+count is known, then lines are concatenated with a fixed 0.6 s gap, so cue boundaries
+cannot drift. Downloading the Enhanced macOS voices before running bakes that quality in
+for every visitor, even though only the person running it downloaded anything.
+
 Node 22.14+ (see `.nvmrc`).
 
 ## How it works, and what it doesn't do
 
 Everything runs client-side. There is no backend, no API key, and no account.
 
-**Starter lessons carry no audio files.** They're read aloud by the browser's own speech
-synthesis. That is what lets the app ship in seven languages at a zero-byte asset budget
-and lets you add an eighth by typing sentences into the import screen. The honest
-trade-off: a synthesised voice is clean and evenly paced, so it trains decoding and
-rhythm but *not* the mess of real connected speech — elision, false starts, accents.
-That's what importing your own audio is for, and it's the main reason the import screen
-exists rather than being an afterthought.
+**Starter lessons ship as rendered audio** (`public/audio/*.m4a`, ~1.1 MB for eight
+lessons), built by `npm run audio`. Everyone therefore hears the same thing, which
+browser speech synthesis cannot guarantee. Lessons are still *authored* as plain text;
+audio is attached at load, and any lesson without a rendered file falls back to the
+device's voice — which is what still lets you add a language by typing sentences.
+
+The honest trade-off remains: a synthesised voice is clean and evenly paced, so it
+trains decoding and rhythm but *not* the mess of real connected speech — elision, false
+starts, accents. That's what importing your own audio is for, and it's the main reason
+the import screen exists rather than being an afterthought.
 
 **Voice quality varies by device, and the app is opinionated about it.** Browsers hand
 back their voice list alphabetically and with almost no quality metadata — on a real

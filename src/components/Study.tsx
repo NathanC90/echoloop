@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lesson, Stage } from '../types.ts'
 import { STAGES } from '../types.ts'
 import { findLesson } from '../lib/lessons.ts'
-import { createPlayer, previewVoice, useRankedVoices, useVoiceStatus } from '../lib/player.ts'
+import {
+  createPlayer,
+  previewVoice,
+  useRankedVoices,
+  useVoiceStatus,
+  type Player,
+} from '../lib/player.ts'
 import { recognitionSupported, startAttempt, type Attempt, type Session } from '../lib/speech.ts'
 import { band, joinsWithSpaces, scoreAttempt, type Score } from '../lib/score.ts'
 import {
@@ -51,15 +57,40 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
   const [activeCue, setActiveCue] = useState(-1)
   const [finished, setFinished] = useState(false)
 
-  const [player] = useState(() => createPlayer(lesson))
-  useEffect(() => () => player.dispose(), [player])
+  /**
+   * The player owns a real resource — an audio element, or the speech-synthesis queue —
+   * so it is built on demand and released on unmount. It must be *re-creatable*, not
+   * merely created once: React's development StrictMode mounts, unmounts and remounts,
+   * which runs the disposal, and disposing an audio player clears its `src` for good.
+   * Holding one instance across that cycle left every file-backed lesson silent. Speech
+   * synthesis hid the bug for weeks because cancelling speech is harmless and reversible.
+   *
+   * The lesson is captured on first render rather than tracked: this component is keyed
+   * by lesson and source, so a genuine change remounts it. Following the prop instead
+   * would rebuild the player whenever an unrelated store write gave the object a new
+   * identity, cutting playback off mid-line.
+   */
+  const [ownLesson] = useState(lesson)
+  const playerRef = useRef<Player | null>(null)
+  const player = useCallback(() => {
+    playerRef.current ??= createPlayer(ownLesson)
+    return playerRef.current
+  }, [ownLesson])
+
+  useEffect(
+    () => () => {
+      playerRef.current?.dispose()
+      playerRef.current = null
+    },
+    [],
+  )
 
   // Each play run takes a ticket; a run that has been superseded stops touching state.
   const run = useRef(0)
 
   const stop = useCallback(() => {
     run.current++
-    player.stop()
+    player().stop()
     setPlaying(false)
     setActiveCue(-1)
   }, [player])
@@ -67,9 +98,10 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
   const play = useCallback(
     async (from: number, to: number) => {
       const mine = ++run.current
-      player.stop()
+      const current = player()
+      current.stop()
       setPlaying(true)
-      await player.play(from, to, { rate, onCue: setActiveCue })
+      await current.play(from, to, { rate, onCue: setActiveCue })
       if (mine !== run.current) return
       setPlaying(false)
       setActiveCue(-1)
