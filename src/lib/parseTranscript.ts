@@ -1,22 +1,34 @@
 import type { Cue } from '../types.ts'
 
 /**
- * Turns a pasted or uploaded transcript into cues.
+ * Turns a pasted or uploaded transcript into cues, ready to play.
  *
- * Handles the three things people actually have on hand:
+ * The whole module is one call. Callers do not need to know which format they were
+ * handed, whether it carried timings, or whether those timings need rebuilding against
+ * a real audio duration — pass the text and, if you have audio, its length.
+ *
+ * Formats handled, detected rather than declared:
  *   - SubRip (.srt)          1 / 00:00:01,000 --> 00:00:03,500 / text
  *   - WebVTT (.vtt)          same, dot decimals, optional cue ids and a WEBVTT header
- *   - Plain text             one sentence per line
+ *   - Plain text             one sentence per line, `target | translation`
  *
  * Bilingual subtitle files stack the two languages inside one cue block. When a block
  * has more than one text line we read the first as the target language and the rest as
  * the translation, which is how nearly every bilingual .srt in the wild is laid out.
- * Plain text uses `target | translation` on one line instead, since it has no blocks.
+ *
+ * @param duration Length of the accompanying audio in seconds, when there is any. Only
+ *   consulted for transcripts that carry no timings of their own; a real SRT is trusted.
  */
-export function parseTranscript(input: string): Cue[] {
-  const src = input.replace(/^﻿/, '').replace(/\r\n?/g, '\n').trim()
+export function buildCues(transcript: string, duration?: number): Cue[] {
+  const src = transcript.replace(/^﻿/, '').replace(/\r\n?/g, '\n').trim()
   if (!src) return []
-  return hasTimestamps(src) ? parseTimed(src) : parsePlain(src)
+
+  if (hasTimestamps(src)) return parseTimed(src)
+
+  const cues = parsePlain(src)
+  // Plain text carries no timings, so without a real duration to spread across, every
+  // line would claim the same 3 seconds and playback would drift immediately.
+  return duration && duration > 0 ? spreadAcross(cues, duration) : cues
 }
 
 const TIMESTAMP = /(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->\s*(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}/
@@ -50,7 +62,12 @@ function parseTimed(src: string): Cue[] {
   return cues
 }
 
-/** "00:01:02,500" / "01:02.5" / "62.5" -> seconds. */
+/**
+ * "00:01:02,500" / "01:02.5" / "62.5" -> seconds.
+ *
+ * An internal seam: nothing outside this module calls it, but the format zoo is worth
+ * pinning down directly in the selfcheck rather than only through whole transcripts.
+ */
 export function parseTime(raw: string): number {
   const cleaned = raw.trim().replace(',', '.').replace(/\s.*$/, '') // strip VTT cue settings
   const parts = cleaned.split(':').map(Number)
@@ -59,12 +76,6 @@ export function parseTime(raw: string): number {
   return parts.reduce((total, part) => total * 60 + part, 0)
 }
 
-/**
- * Plain text: one sentence per line, `target | translation` if a translation is given.
- * Timings are invented — 3s a line — because there is no audio to line up with yet. A
- * TTS lesson never reads them, and an imported audio file gets them corrected by
- * `redistributeTimings` once its real duration is known.
- */
 function parsePlain(src: string): Cue[] {
   return src
     .split('\n')
@@ -83,11 +94,10 @@ function parsePlain(src: string): Cue[] {
 }
 
 /**
- * Spreads cues evenly across a known duration, weighted by how long each line is.
- * Only used when someone imports audio alongside an untimed transcript — it is a
- * guess, but a guess proportional to text length beats equal slices by a wide margin.
+ * Spreads cues evenly across a known duration, weighted by how long each line is. It is
+ * a guess, but a guess proportional to text length beats equal slices by a wide margin.
  */
-export function redistributeTimings(cues: Cue[], duration: number): Cue[] {
+function spreadAcross(cues: Cue[], duration: number): Cue[] {
   const weights = cues.map((c) => Math.max(c.text.length, 1))
   const total = weights.reduce((a, b) => a + b, 0)
   let at = 0
@@ -97,9 +107,4 @@ export function redistributeTimings(cues: Cue[], duration: number): Cue[] {
     at += span
     return { ...cue, start, end: at }
   })
-}
-
-/** Are these timings real, or the 3-seconds-a-line placeholder from plain text? */
-export function hasRealTimings(text: string): boolean {
-  return hasTimestamps(text)
 }

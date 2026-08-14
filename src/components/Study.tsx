@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lesson, Stage } from '../types.ts'
 import { STAGES } from '../types.ts'
 import { findLesson } from '../lib/lessons.ts'
-import { createPlayer, hasVoiceFor, ttsSupported, useVoices, voicesPending } from '../lib/player.ts'
+import { createPlayer, useVoiceStatus } from '../lib/player.ts'
 import { recognitionSupported, startAttempt, type Attempt, type Session } from '../lib/speech.ts'
 import { band, joinsWithSpaces, scoreAttempt, type Score } from '../lib/score.ts'
 import { progressFor, reattachAudio, recordScore, setCue, setStage, useStore } from '../lib/store.ts'
@@ -87,9 +87,10 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
     setCue(lesson.id, clamped)
   }
 
-  useVoices() // re-render once the browser's voice list has loaded
-  const noVoice =
-    lesson.source.kind === 'tts' && ttsSupported && !voicesPending() && !hasVoiceFor(lesson.lang)
+  // Unconditionally, not behind the `kind === 'tts'` check - `&&` would short-circuit
+  // the hook call.
+  const voiceStatus = useVoiceStatus(lesson.lang)
+  const noVoice = lesson.source.kind === 'tts' && voiceStatus === 'missing'
 
   if (finished) {
     return (

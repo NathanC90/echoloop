@@ -12,9 +12,9 @@ import type { Lesson, Stage } from '../types.ts'
 
 const KEY = 'echoloop:v1'
 
-export type CueScore = { best: number; attempts: number; at: number }
+type CueScore = { best: number; attempts: number; at: number }
 
-export type LessonProgress = {
+type LessonProgress = {
   stage: Stage
   /** Cue the learner left off on. */
   cue: number
@@ -128,11 +128,6 @@ export function reattachAudio(id: string, url: string) {
 
 export function setUiLang(uiLang: State['uiLang']) {
   set({ ...state, uiLang })
-}
-
-export function resetProgress(lessonId: string) {
-  const { [lessonId]: _dropped, ...progress } = state.progress
-  set({ ...state, progress })
 }
 
 /** Percentage of a lesson's cues with a passing best score, for the library cards. */

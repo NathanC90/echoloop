@@ -27,7 +27,7 @@ function recognitionCtor(): (new () => SpeechRecognitionLike) | undefined {
 }
 
 export const recognitionSupported = typeof window !== 'undefined' && Boolean(recognitionCtor())
-export const recordingSupported =
+const recordingSupported =
   typeof window !== 'undefined' &&
   typeof MediaRecorder !== 'undefined' &&
   Boolean(navigator.mediaDevices?.getUserMedia)

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Lesson, LessonSource } from '../types.ts'
-import { hasRealTimings, parseTranscript, redistributeTimings } from '../lib/parseTranscript.ts'
+import { buildCues } from '../lib/parseTranscript.ts'
 import { IMPORT_LANGS } from '../lib/lessons.ts'
 import { saveImported, useStore } from '../lib/store.ts'
 import { useCopy } from '../lib/i18n.ts'
@@ -19,7 +19,8 @@ export default function Import() {
   const audioInput = useRef<HTMLInputElement>(null)
   const subInput = useRef<HTMLInputElement>(null)
 
-  const cues = useMemo(() => parseTranscript(transcript), [transcript])
+  // Preview only - no audio yet, so no duration to lay the lines out against.
+  const cues = useMemo(() => buildCues(transcript), [transcript])
 
   const create = async () => {
     if (!title.trim()) return setError(t.noTitle)
@@ -33,12 +34,9 @@ export default function Import() {
     if (audio) {
       const url = URL.createObjectURL(audio)
       source = { kind: 'audio', url }
-      // A plain-text transcript carries no timings, so without this every line would
-      // claim to be 3 seconds long and playback would drift immediately out of sync.
-      if (!hasRealTimings(transcript)) {
-        const duration = await probeDuration(url)
-        if (duration) finalCues = redistributeTimings(cues, duration)
-      }
+      // buildCues decides for itself whether the duration is needed: a real SRT already
+      // has timings and keeps them, plain text gets spread across the file.
+      finalCues = buildCues(transcript, await probeDuration(url))
     }
 
     const lesson: Lesson = {

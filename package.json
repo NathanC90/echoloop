@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "check": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/lib/parseTranscript.selfcheck.ts && node --experimental-strip-types --disable-warning=ExperimentalWarning src/lib/score.selfcheck.ts"
+    "check": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/lib/parseTranscript.selfcheck.ts && node --experimental-strip-types --disable-warning=ExperimentalWarning src/lib/score.selfcheck.ts && node --experimental-strip-types --disable-warning=ExperimentalWarning src/lib/useRoute.selfcheck.ts"
   },
   "dependencies": {
     "react": "^19.2.8",

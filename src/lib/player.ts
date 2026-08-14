@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Lesson } from '../types.ts'
 
-export type PlayOptions = {
+type PlayOptions = {
   rate?: number
   /** Fires as playback crosses into each cue, for highlighting the transcript. */
   onCue?: (index: number) => void
@@ -138,15 +138,20 @@ function speak(text: string, lang: string, rate: number): Promise<void> {
 /* ----------------------------------------------------------------- voices */
 
 /**
- * The voice list is empty on first paint and fills in asynchronously, so it has to be
- * something React can subscribe to. Reading it directly during render meant the very
- * first render decided there was no voice for the language and nothing ever revisited
- * that, showing a false "no voice installed" warning on a perfectly capable device.
+ * Voice availability, behind one call.
+ *
+ * This was three exports the caller had to combine in the right order — subscribe for
+ * the re-render, ask whether the list had loaded, then ask whether the language was in
+ * it. That ordering requirement was part of the interface whether or not it was written
+ * down, and getting it wrong is exactly what produced a false "no voice installed"
+ * warning on a machine with 180 voices. One hook, one answer, no protocol.
  */
+const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
+
 let voices: SpeechSynthesisVoice[] = []
 const voiceListeners = new Set<() => void>()
 
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+if (ttsSupported) {
   const sync = () => {
     const next = speechSynthesis.getVoices()
     if (next.length === voices.length) return
@@ -160,18 +165,28 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   setTimeout(sync, 1500)
 }
 
-export function subscribeVoices(fn: () => void) {
+function subscribeVoices(fn: () => void) {
   voiceListeners.add(fn)
   return () => voiceListeners.delete(fn)
 }
 
 /** Stable reference between changes, as useSyncExternalStore requires. */
-export function voicesSnapshot(): SpeechSynthesisVoice[] {
+function voicesSnapshot(): SpeechSynthesisVoice[] {
   return voices
 }
 
-export function useVoices(): SpeechSynthesisVoice[] {
-  return useSyncExternalStore(subscribeVoices, voicesSnapshot, voicesSnapshot)
+/**
+ * `unknown` while the list is still loading — the caller should stay quiet rather than
+ * accuse the device of missing a voice it may well have.
+ */
+export type VoiceStatus = 'ready' | 'missing' | 'unknown'
+
+/** Can this device speak `lang`? Re-renders on its own once the answer is known. */
+export function useVoiceStatus(lang: string): VoiceStatus {
+  const loaded = useSyncExternalStore(subscribeVoices, voicesSnapshot, voicesSnapshot)
+  if (!ttsSupported) return 'missing'
+  if (!loaded.length) return 'unknown'
+  return pickVoice(lang) ? 'ready' : 'missing'
 }
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
@@ -181,19 +196,3 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
     voices.find((v) => v.lang.toLowerCase().startsWith(base))
   )
 }
-
-/**
- * Whether this device can speak a language at all - drives the "no voice" warning.
- * Call `useVoices()` in the same component so the answer is re-checked once the voice
- * list has actually loaded.
- */
-export function hasVoiceFor(lang: string): boolean {
-  return Boolean(pickVoice(lang))
-}
-
-/** True until the voice list has loaded; suppresses the warning while we do not know. */
-export function voicesPending(): boolean {
-  return voices.length === 0
-}
-
-export const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window

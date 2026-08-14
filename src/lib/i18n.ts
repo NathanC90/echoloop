@@ -93,8 +93,6 @@ const COPY = {
     bestScore: '最佳分數',
     attempts: (n: number) => `${n} 次嘗試`,
 
-    resetProgress: '重設進度',
-    confirmReset: '確定要清除這個課程的練習紀錄嗎？',
     of: '／',
   },
   en: {
@@ -179,8 +177,6 @@ const COPY = {
     bestScore: 'Best',
     attempts: (n: number) => `${n} attempts`,
 
-    resetProgress: 'Reset progress',
-    confirmReset: 'Clear your practice record for this lesson?',
     of: '/',
   },
 } as const

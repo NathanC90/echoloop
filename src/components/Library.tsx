@@ -1,6 +1,6 @@
 import { LESSONS } from '../lib/lessons.ts'
-import { lessonCompletion, useStore } from '../lib/store.ts'
-import { useCopy } from '../lib/i18n.ts'
+import { deleteImported, lessonCompletion, useStore } from '../lib/store.ts'
+import { useCopy, type Copy } from '../lib/i18n.ts'
 import type { Lesson } from '../types.ts'
 
 export default function Library() {
@@ -19,7 +19,7 @@ export default function Library() {
           <h2 className="section-title">{t.import}</h2>
           <div className="cards">
             {imported.map((lesson) => (
-              <LessonCard key={lesson.id} lesson={lesson} label={t.completion} />
+              <LessonCard key={lesson.id} lesson={lesson} t={t} />
             ))}
           </div>
         </>
@@ -28,36 +28,52 @@ export default function Library() {
       <h2 className="section-title">{t.library}</h2>
       <div className="cards">
         {LESSONS.map((lesson) => (
-          <LessonCard key={lesson.id} lesson={lesson} label={t.completion} />
+          <LessonCard key={lesson.id} lesson={lesson} t={t} />
         ))}
       </div>
     </>
   )
 }
 
-function LessonCard({ lesson, label }: { lesson: Lesson; label: string }) {
+function LessonCard({ lesson, t }: { lesson: Lesson; t: Copy }) {
   // Subscribe so a card's meter updates the moment a score is recorded.
   useStore()
   const pct = lessonCompletion(lesson.id, lesson.cues.length)
 
   return (
-    <a className="card" href={`#/lesson/${encodeURIComponent(lesson.id)}`}>
-      <div className="card-top">
-        <span className="tag lang">{lesson.lang}</span>
-        <span className="tag">{lesson.level}</span>
-        {pct > 0 && (
-          <span className="completion">
-            {label} {pct}%
-          </span>
-        )}
-      </div>
-      <h3 lang={lesson.lang}>{lesson.title}</h3>
-      <p>{lesson.blurb}</p>
-      {pct > 0 && (
-        <div className="meter" role="presentation">
-          <i style={{ width: `${pct}%` }} />
+    <div className="card-wrap">
+      <a className="card" href={`#/lesson/${encodeURIComponent(lesson.id)}`}>
+        <div className="card-top">
+          <span className="tag lang">{lesson.lang}</span>
+          <span className="tag">{lesson.level}</span>
+          {pct > 0 && (
+            <span className="completion">
+              {t.completion} {pct}%
+            </span>
+          )}
         </div>
+        <h3 lang={lesson.lang}>{lesson.title}</h3>
+        <p>{lesson.blurb}</p>
+        {pct > 0 && (
+          <div className="meter" role="presentation">
+            <i style={{ width: `${pct}%` }} />
+          </div>
+        )}
+      </a>
+
+      {/* A sibling of the anchor, not a child - a button nested inside a link is
+          invalid markup and swallows the click on some browsers. */}
+      {lesson.imported && (
+        <button
+          className="card-del"
+          aria-label={`${t.deleteLesson}: ${lesson.title}`}
+          onClick={() => {
+            if (confirm(t.confirmDelete)) deleteImported(lesson.id)
+          }}
+        >
+          ×
+        </button>
       )}
-    </a>
+    </div>
   )
 }

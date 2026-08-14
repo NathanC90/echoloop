@@ -12,7 +12,7 @@
  * mangled. It measures intelligibility, not accent.
  */
 
-export type TokenResult = { token: string; hit: boolean }
+type TokenResult = { token: string; hit: boolean }
 
 export type Score = {
   /** 0-100. */
@@ -26,6 +26,12 @@ export type Score = {
 /** Scripts written without spaces between words, where per-character is the right unit. */
 const NO_WORD_SPACES = /^(zh|ja|th|lo|km|my|yue)/i
 
+/**
+ * An internal seam: no production caller tokenises directly, but the split between
+ * space-delimited and per-character scripts is where the scorer is most likely to go
+ * quietly wrong, so the selfcheck pins it down here rather than only through whole
+ * sentences.
+ */
 export function tokenize(text: string, lang: string): string[] {
   const cleaned = text
     .normalize('NFC')

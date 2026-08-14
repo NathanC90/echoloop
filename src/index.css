@@ -152,6 +152,31 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 
 .cards { display: grid; gap: 10px; }
 
+.card-wrap { position: relative; }
+
+.card-del {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-faint);
+  font-size: 1.1rem;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+}
+.card-wrap:hover .card-del,
+.card-del:focus-visible { opacity: 1; }
+.card-del:hover { color: var(--weak); border-color: var(--weak); }
+/* Touch devices get no hover, so the control must stay visible. */
+@media (hover: none) {
+  .card-del { opacity: 1; }
+}
+
 .card {
   display: block;
   width: 100%;

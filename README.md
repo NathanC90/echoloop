@@ -76,19 +76,42 @@ have the right to use.
 
 ## Design notes
 
+Modules here are meant to be **deep**: a lot of behaviour behind a small interface,
+where "interface" means everything a caller has to know — not just the type signature
+but the ordering constraints, error modes and invariants too. Domain vocabulary lives in
+[CONTEXT.md](./CONTEXT.md).
+
+- **`buildCues(transcript, duration?)` is the whole transcript module.** It detects SRT
+  vs VTT vs plain text, and decides for itself whether the audio duration is needed —
+  a real SRT keeps its own timings, plain text gets spread across the file. Callers used
+  to have to sequence four calls in the right order to get this right.
+- **`startAttempt(lang)` hides the entire microphone story** — `getUserMedia`,
+  `MediaRecorder`, `SpeechRecognition`, awaiting both, and releasing the mic. One call,
+  one `stop()`, one result.
+- **`createPlayer(lesson)` is a real seam, because it has two adapters**: a file-backed
+  player and a speech-synthesis one. Everything above it is written once against the
+  same small interface, unaware of which is in play.
+- **`useVoiceStatus(lang)` returns `ready | missing | unknown`.** This was three exports
+  the caller had to combine in the right order, and that unwritten ordering requirement
+  is exactly what produced a false "no voice installed" warning on a machine with 180
+  voices installed. `unknown` exists so the UI can stay quiet while it doesn't yet know.
 - **No router dependency.** Hash routing is ~30 lines and a static host needs it anyway
   for deep links to survive a refresh.
-- **`useSyncExternalStore`, not context**, for both progress and the speech-synthesis
-  voice list. The voice list genuinely needs it: it loads asynchronously and is empty on
-  first paint, so reading it during render once and never revisiting showed a false "no
-  voice installed for this language" warning on perfectly capable devices.
+- **`useSyncExternalStore`, not context**, for progress and for the voice list.
 - **Playback speed lives in `StudyLoop`**, not in each stage. `play()` closes over it,
   so a per-stage copy would move the buttons while leaving the audio at the old rate.
 - **Self-checks over a test framework** — plain `node --experimental-strip-types` assert
-  scripts, matching the working style in `CLAUDE.md`. They cover the two pure modules:
-  transcript parsing and score alignment.
-- **Review is a worst-first queue, not spaced repetition.** SRT scheduling over a handful
-  of sentences would be ceremony rather than help.
+  scripts, matching the working style in `CLAUDE.md`. They test *through* each module's
+  interface. `parseTime`, `tokenize` and `parseHash` are exported as internal seams: no
+  production code calls them, but they are where these modules go quietly wrong.
+- **Review is a worst-first queue, not spaced repetition.** Scheduling over a handful of
+  sentences would be ceremony rather than help.
+
+`store.ts` is the one broad interface left, at eleven exports. That's deliberate: each
+is a distinct command or query with real behaviour behind it (persistence, the
+best-score ratchet, demoting reloaded imports). Collapsing them into a single
+`dispatch(action)` would make the interface *larger*, since the action union and its
+semantics would become things every caller has to learn.
 
 ## Where this goes next
 
