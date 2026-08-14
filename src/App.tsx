@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRoute } from './lib/useRoute.ts'
-import { useStore, setUiLang } from './lib/store.ts'
+import { useStore, setUiLang, restoreImportedAudio } from './lib/store.ts'
 import { useCopy } from './lib/i18n.ts'
 import Library from './components/Library.tsx'
 import Study from './components/Study.tsx'
@@ -23,6 +23,12 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = uiLang
   }, [uiLang])
+
+  // Imported audio is kept in IndexedDB; put it back on the lessons that lost their
+  // blob URL to the reload.
+  useEffect(() => {
+    void restoreImportedAudio()
+  }, [])
 
   return (
     <div className="shell">

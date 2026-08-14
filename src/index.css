@@ -282,6 +282,46 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
   .card:hover { transform: none; }
 }
 
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.clock {
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 2.6em;
+  text-align: center;
+}
+.scrub-range {
+  flex: 1;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.scrub-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  cursor: grab;
+}
+.scrub-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: grab;
+}
+
 .counter {
   text-align: center;
   color: var(--ink-faint);
@@ -470,6 +510,14 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 .done-panel h2 { margin: 0 0 8px; font-size: 1.5rem; }
 .done-panel p { color: var(--ink-dim); margin: 0 0 22px; }
 
+.shortcuts {
+  margin: 14px 2px 0;
+  font-size: 0.74rem;
+  color: var(--ink-faint);
+  letter-spacing: 0.01em;
+  text-align: center;
+}
+
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -488,4 +536,5 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
   .panel { padding: 20px 16px; border-radius: var(--radius); }
   .stage-tab { font-size: 0.75rem; padding: 8px 2px; }
   .line { font-size: 1.18rem; }
+  .shortcuts { display: none; }
 }

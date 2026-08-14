@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Lesson, Stage } from '../types.ts'
+import { dropAudio, loadAudio } from './audioStore.ts'
 
 /**
  * Progress and imported lessons, persisted to localStorage.
@@ -121,6 +122,23 @@ export function saveImported(lesson: Lesson) {
 export function deleteImported(id: string) {
   const { [id]: _dropped, ...progress } = state.progress
   set({ ...state, imported: state.imported.filter((l) => l.id !== id), progress })
+  void dropAudio(id) // otherwise the blob outlives the lesson and squats on the quota
+}
+
+/**
+ * Re-points reloaded imports at their stored audio.
+ *
+ * `load()` demotes every persisted import to speech synthesis, because a `blob:` URL
+ * cannot survive a reload. This puts the real audio back for any lesson whose file was
+ * kept. Anything missing — imported before this existed, or evicted — keeps the
+ * synthetic voice and the offer to re-attach the file by hand.
+ */
+export async function restoreImportedAudio() {
+  for (const lesson of state.imported) {
+    if (!lesson.needsAudio) continue
+    const blob = await loadAudio(lesson.id)
+    if (blob) reattachAudio(lesson.id, URL.createObjectURL(blob))
+  }
 }
 
 /** Re-points a reloaded import at a freshly chosen audio file. */

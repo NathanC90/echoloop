@@ -16,6 +16,9 @@ four stages:
 Lines you don't say clearly land in a review queue pooled across every lesson,
 weakest-first.
 
+Keyboard: **Space** play/stop, **←→** change line, **T** show text, **R** record.
+File-backed lessons get a scrub bar; seeking while stopped resumes from that line.
+
 ## Run it
 
 ```bash
@@ -80,9 +83,12 @@ known biases worth keeping in mind:
   processing. Where it's missing, shadowing still works as record-and-compare and the UI
   says scoring is off rather than showing a fake number.
 
-**Imported audio isn't persisted.** A `blob:` URL cannot survive a page reload, so on
-reload the store demotes an imported lesson to speech synthesis and offers to re-attach
-the file. The transcript — the valuable half — is kept.
+**Imported audio is kept in IndexedDB.** A `blob:` URL cannot survive a reload, so the
+file itself is stored and re-attached on startup — localStorage is the wrong home for
+it, both because Blobs don't belong in it and because a podcast blows past a 5 MB quota.
+Storage failures are survivable: an import whose file is missing falls back to the
+device's voice and offers to re-attach by hand, which is also what happens to lessons
+imported before this existed.
 
 ## Importing your own content
 

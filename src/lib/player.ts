@@ -13,8 +13,15 @@ export type Player = {
   /** Plays cues [from, to] inclusive. Resolves when finished or interrupted. */
   play(from: number, to: number, opts?: PlayOptions): Promise<void>
   stop(): void
-  /** Real audio can scrub; synthesised speech can only be restarted. */
+  /**
+   * Real audio can scrub; synthesised speech can only be restarted. When false, `seek`
+   * does nothing and `position` stays at zero — a caller can render a scrubber
+   * unconditionally and let this decide whether it appears.
+   */
   readonly canSeek: boolean
+  /** Seconds into the lesson, and its total length. Both zero for synthesised speech. */
+  position(): { at: number; total: number }
+  seek(seconds: number): void
   dispose(): void
 }
 
@@ -35,6 +42,13 @@ function audioPlayer(url: string, lesson: Lesson): Player {
 
   return {
     canSeek: true,
+    position() {
+      // `duration` is NaN until metadata lands; report 0 so callers can just check it.
+      return { at: el.currentTime, total: Number.isFinite(el.duration) ? el.duration : 0 }
+    },
+    seek(seconds) {
+      el.currentTime = Math.max(0, seconds)
+    },
     stop() {
       token++
       el.pause()
@@ -76,7 +90,9 @@ function audioPlayer(url: string, lesson: Lesson): Player {
             el.pause()
             return finish()
           }
-          let idx = current === -1 ? from : current
+          // Recomputed from the start of the range each time rather than nudged
+          // forward, so scrubbing backwards moves the highlight back with it.
+          let idx = from
           while (idx < to && t >= cues[idx].end) idx++
           if (idx !== current) {
             current = idx
@@ -122,6 +138,10 @@ function ttsPlayer(lesson: Lesson): Player {
   let token = 0
   return {
     canSeek: false,
+    // Synthesised speech has no timeline to report or scrub: it is generated line by
+    // line as it plays, so there is no position until it has already been spoken.
+    position: () => ({ at: 0, total: 0 }),
+    seek: () => {},
     stop() {
       token++
       speechSynthesis.cancel()

@@ -30,6 +30,8 @@ const COPY = {
 
     // Stages
     stagesLabel: '練習階段',
+    shortcuts: '空白鍵 播放／停止　←→ 換句　T 顯示原文　R 錄音',
+    seekLabel: '調整播放位置',
     blind: '盲聽',
     close: '精聽',
     shadow: '跟讀',
@@ -124,6 +126,8 @@ const COPY = {
     voiceTip: 'macOS ships compact voices by default. Download the Enhanced ones under System Settings → Accessibility → Spoken Content → System Voice → Manage Voices for a clear step up in quality.',
 
     stagesLabel: 'Practice stages',
+    shortcuts: 'Space play / stop　←→ change line　T show text　R record',
+    seekLabel: 'Seek within the lesson',
     blind: 'Blind listen',
     close: 'Close listen',
     shadow: 'Shadow',

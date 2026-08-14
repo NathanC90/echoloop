@@ -3,6 +3,7 @@ import type { Lesson, LessonSource } from '../types.ts'
 import { buildCues } from '../lib/parseTranscript.ts'
 import { IMPORT_LANGS } from '../lib/lessons.ts'
 import { saveImported, useStore } from '../lib/store.ts'
+import { saveAudio } from '../lib/audioStore.ts'
 import { useCopy } from '../lib/i18n.ts'
 import { navigate } from '../lib/useRoute.ts'
 
@@ -31,16 +32,21 @@ export default function Import() {
     let finalCues = cues
     let source: LessonSource = { kind: 'tts' }
 
+    const id = `import-${Date.now().toString(36)}`
+
     if (audio) {
       const url = URL.createObjectURL(audio)
       source = { kind: 'audio', url }
+      // Kept so the lesson still has its audio after a reload; failure is survivable,
+      // the lesson just falls back to the device voice.
+      void saveAudio(id, audio)
       // buildCues decides for itself whether the duration is needed: a real SRT already
       // has timings and keeps them, plain text gets spread across the file.
       finalCues = buildCues(transcript, await probeDuration(url))
     }
 
     const lesson: Lesson = {
-      id: `import-${Date.now().toString(36)}`,
+      id,
       title: title.trim(),
       blurb: `${finalCues.length} ${uiLang === 'en' ? 'lines' : '句'}${audio ? ` · ${audio.name}` : ''}`,
       lang,

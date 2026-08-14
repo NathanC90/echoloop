@@ -165,7 +165,7 @@ writeFileSync(
  * Real timings, measured from the rendered audio rather than estimated, so cue
  * boundaries are exact to the sample.
  */
-export type LessonAudio = {
+type LessonAudio = {
   /** Voice the file was rendered with, for the record. */
   voice: string
   /** Seconds. One entry per cue, in order. */

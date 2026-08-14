@@ -137,12 +137,45 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
     tabRefs.current[STAGES[to]]?.focus()
   }
 
-  const goCue = (next: number) => {
-    const clamped = Math.max(0, Math.min(next, lesson.cues.length - 1))
-    stop()
-    setLocalCue(clamped)
-    setCue(lesson.id, clamped)
-  }
+  const clampCue = useCallback(
+    (n: number) => Math.max(0, Math.min(n, lesson.cues.length - 1)),
+    [lesson.cues.length],
+  )
+
+  const goCue = useCallback(
+    (next: number) => {
+      stop()
+      setLocalCue(clampCue(next))
+    },
+    [clampCue, stop],
+  )
+
+  /**
+   * Relative moves take the previous value from React rather than from the closure.
+   * Holding an arrow key fires faster than the component re-renders, and reading `cue`
+   * from the closure meant every repeat computed the same destination.
+   */
+  const stepCue = useCallback(
+    (delta: number) => {
+      stop()
+      setLocalCue((prev) => clampCue(prev + delta))
+    },
+    [clampCue, stop],
+  )
+
+  // Persist wherever the move came from - button, keyboard, or stage change.
+  useEffect(() => {
+    setCue(lesson.id, cue)
+  }, [lesson.id, cue])
+
+  // Blind listen plays the lesson end to end; every other stage works one line.
+  useHotkey(' ', () => {
+    if (playing) return stop()
+    void (stage === 'blind' ? play(0, lesson.cues.length - 1) : play(cue, cue))
+  })
+  useHotkey('escape', stop, playing)
+  useHotkey('arrowleft', () => stepCue(-1), stage !== 'blind')
+  useHotkey('arrowright', () => stepCue(1), stage !== 'blind')
 
   // Unconditionally, not behind the `kind === 'tts'` check - `&&` would short-circuit
   // the hook call.
@@ -166,7 +199,7 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
     )
   }
 
-  const shared = { lesson, cue, goCue, play, stop, playing, activeCue, rate, setRate, t }
+  const shared = { lesson, cue, goCue, play, stop, playing, activeCue, rate, setRate, player, t }
 
   return (
     <>
@@ -229,8 +262,48 @@ function StudyLoop({ lesson }: { lesson: Lesson }) {
           <VoicePicker lang={lesson.lang} sample={lesson.cues[cue]?.text ?? ''} t={t} />
         )}
       </div>
+
+      {/* Hidden on narrow screens, where there is no keyboard to press. */}
+      <p className="shortcuts">{t.shortcuts}</p>
     </>
   )
+}
+
+/* ---------------------------------------------------------------- hotkeys */
+
+/**
+ * A single-key shortcut, scoped to whichever stage mounts it.
+ *
+ * Shortcuts matter more here than in most apps: shadowing means replaying one line
+ * dozens of times, and reaching for the mouse each time breaks the rhythm the practice
+ * is trying to build.
+ */
+function useHotkey(key: string, action: () => void, enabled = true) {
+  const latest = useRef(action)
+  latest.current = action
+
+  useEffect(() => {
+    if (!enabled) return
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key.toLowerCase() !== key) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      // Not every keydown targets an element - `document` and `window` have no
+      // `closest`, and assuming otherwise throws inside the listener and silently
+      // swallows the shortcut.
+      const target = event.target instanceof Element ? event.target : null
+      // Typing always wins.
+      if (target?.closest('input, textarea, select')) return
+      // Space and the arrows already mean something on a focused control; hijacking
+      // them there would make the button under the cursor do someone else's job.
+      if (key === ' ' && target?.closest('button, a')) return
+      if (key.startsWith('arrow') && target?.closest('[role="tab"]')) return
+
+      event.preventDefault()
+      latest.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [key, enabled])
 }
 
 /* ------------------------------------------------------------------ shared */
@@ -247,6 +320,8 @@ type StageProps = {
    *  update the buttons while leaving playback at the old speed. */
   rate: number
   setRate: (n: number) => void
+  /** Lazily built, so callers ask for it rather than holding one across a remount. */
+  player: () => Player
   t: Copy
   onDone: () => void
 }
@@ -297,8 +372,28 @@ const StopIcon = () => (
 
 /* ------------------------------------------------------------------- blind */
 
-function BlindStage({ lesson, play, stop, playing, activeCue, rate, setRate, t, onDone }: StageProps) {
+function BlindStage({
+  lesson,
+  play,
+  stop,
+  playing,
+  activeCue,
+  rate,
+  setRate,
+  player,
+  t,
+  onDone,
+}: StageProps) {
   const [heardThrough, setHeardThrough] = useState(false)
+  // Where the next press of play starts. Scrubbing moves it, so seeking while stopped
+  // actually resumes from there instead of being overwritten by the next play().
+  const [from, setFrom] = useState(0)
+
+  const onSeek = (seconds: number) => {
+    const idx = lesson.cues.findIndex((c) => seconds < c.end)
+    setFrom(idx === -1 ? lesson.cues.length - 1 : idx)
+    if (playing) player().seek(seconds)
+  }
 
   // Deliberately no text anywhere on this screen. The whole point of the stage is to
   // sit with not understanding, and a visible transcript makes that impossible.
@@ -308,13 +403,16 @@ function BlindStage({ lesson, play, stop, playing, activeCue, rate, setRate, t, 
         className={`bigplay${playing ? ' playing' : ''}`}
         onClick={async () => {
           if (playing) return stop()
-          await play(0, lesson.cues.length - 1)
+          await play(from, lesson.cues.length - 1)
           setHeardThrough(true)
+          setFrom(0) // it ran to the end; start over next time
         }}
         aria-label={playing ? t.stop : t.playAll}
       >
         {playing ? <StopIcon /> : <PlayIcon />}
       </button>
+
+      <Scrubber player={player} playing={playing} onSeek={onSeek} label={t.seekLabel} />
 
       <p className="counter">
         {activeCue >= 0 ? `${activeCue + 1} ${t.of} ${lesson.cues.length}` : `${lesson.cues.length}`}
@@ -339,6 +437,64 @@ function BlindStage({ lesson, play, stop, playing, activeCue, rate, setRate, t, 
   )
 }
 
+/**
+ * Scrub bar for file-backed lessons. Renders nothing for synthesised speech, which has
+ * no timeline to scrub — the player reports that rather than the UI guessing.
+ *
+ * A native range input: keyboard-operable and screen-reader-labelled for free, where a
+ * hand-rolled drag handle would be neither.
+ */
+function Scrubber({
+  player,
+  playing,
+  onSeek,
+  label,
+}: {
+  player: () => Player
+  playing: boolean
+  onSeek: (seconds: number) => void
+  label: string
+}) {
+  const [pos, setPos] = useState({ at: 0, total: 0 })
+
+  useEffect(() => {
+    const read = () => setPos(player().position())
+    read()
+    // A plain interval, not rAF: this needs to survive a hidden tab for the same reason
+    // the cue tracking does, and 200ms is smooth enough for a progress bar.
+    const id = setInterval(read, 200)
+    return () => clearInterval(id)
+  }, [player, playing])
+
+  if (!pos.total) return null
+
+  return (
+    <div className="scrub">
+      <span className="clock">{clock(pos.at)}</span>
+      <input
+        type="range"
+        className="scrub-range"
+        min={0}
+        max={pos.total}
+        step={0.1}
+        value={Math.min(pos.at, pos.total)}
+        aria-label={label}
+        onChange={(event) => {
+          const seconds = Number(event.target.value)
+          setPos((p) => ({ ...p, at: seconds })) // track the drag without waiting for the poll
+          onSeek(seconds)
+        }}
+      />
+      <span className="clock">{clock(pos.total)}</span>
+    </div>
+  )
+}
+
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
 /* ------------------------------------------------------------------- close */
 
 function CloseStage(props: StageProps) {
@@ -351,6 +507,8 @@ function CloseStage(props: StageProps) {
     setShowText(false)
     setShowTranslation(false)
   }, [cue])
+
+  useHotkey('t', () => setShowText((v) => !v))
 
   const line = lesson.cues[cue]
 
@@ -405,6 +563,8 @@ function ShadowStage(props: StageProps) {
   // Drop the previous recording when the line changes, so the playback button never
   // plays back a take belonging to a different sentence.
   useEffect(() => reset(), [cue, reset])
+
+  useHotkey('r', () => void (mic.state === 'recording' ? mic.finish() : mic.begin()))
 
   return (
     <>
@@ -479,6 +639,12 @@ function ScoreStage(props: StageProps) {
   }
 
   const gap = joinsWithSpaces(lesson.lang) ? ' ' : ''
+
+  useHotkey('r', () => {
+    if (mic.state === 'recording') return void attempt()
+    setScore(null)
+    void mic.begin()
+  })
 
   const hint = score && { strong: t.scoreStrong, fair: t.scoreFair, weak: t.scoreWeak }[band(score.percent)]
 
