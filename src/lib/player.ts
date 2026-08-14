@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Lesson } from '../types.ts'
+import { pickVoice } from './voices.ts'
 
 type PlayOptions = {
   rate?: number
@@ -108,7 +109,7 @@ function speak(text: string, lang: string, rate: number): Promise<void> {
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = lang
     utterance.rate = rate
-    const voice = pickVoice(lang)
+    const voice = voiceFor(lang)
     if (voice) utterance.voice = voice
 
     let settled = false
@@ -186,13 +187,11 @@ export function useVoiceStatus(lang: string): VoiceStatus {
   const loaded = useSyncExternalStore(subscribeVoices, voicesSnapshot, voicesSnapshot)
   if (!ttsSupported) return 'missing'
   if (!loaded.length) return 'unknown'
-  return pickVoice(lang) ? 'ready' : 'missing'
+  return voiceFor(lang) ? 'ready' : 'missing'
 }
 
-function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
-  const base = lang.split('-')[0].toLowerCase()
-  return (
-    voices.find((v) => v.lang.replace('_', '-').toLowerCase() === lang.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(base))
-  )
+/** Ranking policy lives in `voices.ts`, where it is pure and checked against real
+ *  device data. This module only supplies the list. */
+function voiceFor(lang: string): SpeechSynthesisVoice | undefined {
+  return pickVoice(voices, lang)
 }
