@@ -1,0 +1,551 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Lesson, Stage } from '../types.ts'
+import { STAGES } from '../types.ts'
+import { findLesson } from '../lib/lessons.ts'
+import { createPlayer, hasVoiceFor, ttsSupported } from '../lib/player.ts'
+import { recognitionSupported, startAttempt, type Attempt, type Session } from '../lib/speech.ts'
+import { band, scoreAttempt, type Score } from '../lib/score.ts'
+import { progressFor, reattachAudio, recordScore, setCue, setStage, useStore } from '../lib/store.ts'
+import { useCopy, type Copy } from '../lib/i18n.ts'
+import { navigate } from '../lib/useRoute.ts'
+
+export default function Study({ id }: { id: string }) {
+  const { imported } = useStore()
+  const t = useCopy()
+  const lesson = findLesson(id, imported)
+
+  if (!lesson) {
+    return (
+      <div className="empty">
+        <p>404</p>
+        <a className="btn" href="#/">
+          {t.backToLibrary}
+        </a>
+      </div>
+    )
+  }
+
+  // Keying on the source forces a clean remount (and a fresh player) when an imported
+  // lesson has its audio re-attached, instead of leaving a stale Audio element behind.
+  const sourceKey = lesson.source.kind === 'audio' ? lesson.source.url : 'tts'
+  return <StudyLoop key={lesson.id + sourceKey} lesson={lesson} />
+}
+
+function StudyLoop({ lesson }: { lesson: Lesson }) {
+  const t = useCopy()
+  useStore() // re-render when progress is written
+  const saved = progressFor(lesson.id)
+
+  const [stage, setLocalStage] = useState<Stage>(saved.stage)
+  const [cue, setLocalCue] = useState(() => Math.min(saved.cue, lesson.cues.length - 1))
+  const [rate, setRate] = useState(1)
+  const [playing, setPlaying] = useState(false)
+  const [activeCue, setActiveCue] = useState(-1)
+  const [finished, setFinished] = useState(false)
+
+  const [player] = useState(() => createPlayer(lesson))
+  useEffect(() => () => player.dispose(), [player])
+
+  // Each play run takes a ticket; a run that has been superseded stops touching state.
+  const run = useRef(0)
+
+  const stop = useCallback(() => {
+    run.current++
+    player.stop()
+    setPlaying(false)
+    setActiveCue(-1)
+  }, [player])
+
+  const play = useCallback(
+    async (from: number, to: number) => {
+      const mine = ++run.current
+      player.stop()
+      setPlaying(true)
+      await player.play(from, to, { rate, onCue: setActiveCue })
+      if (mine !== run.current) return
+      setPlaying(false)
+      setActiveCue(-1)
+    },
+    [player, rate],
+  )
+
+  // Never let audio outlive the screen it belongs to.
+  useEffect(() => stop, [stop, stage, cue])
+
+  const goStage = (next: Stage) => {
+    stop()
+    setLocalStage(next)
+    setLocalCue(0)
+    setFinished(false)
+    setStage(lesson.id, next)
+  }
+
+  const goCue = (next: number) => {
+    const clamped = Math.max(0, Math.min(next, lesson.cues.length - 1))
+    stop()
+    setLocalCue(clamped)
+    setCue(lesson.id, clamped)
+  }
+
+  const noVoice = lesson.source.kind === 'tts' && ttsSupported && !hasVoiceFor(lesson.lang)
+
+  if (finished) {
+    return (
+      <div className="panel done-panel">
+        <h2>{t.done}</h2>
+        <p>{t.doneDesc}</p>
+        <div className="controls" style={{ justifyContent: 'center' }}>
+          <a className="btn" href="#/review">
+            {t.review}
+          </a>
+          <a className="btn primary" href="#/">
+            {t.backToLibrary}
+          </a>
+        </div>
+      </div>
+    )
+  }
+
+  const shared = { lesson, cue, goCue, play, stop, playing, activeCue, rate, setRate, t }
+
+  return (
+    <>
+      <div className="study-head">
+        <button className="iconbtn" onClick={() => navigate('/')} aria-label={t.backToLibrary}>
+          ←
+        </button>
+        <div>
+          <h1 lang={lesson.lang}>{lesson.title}</h1>
+          <p>
+            {lesson.lang} · {lesson.level} · {lesson.cues.length} {t.of.trim() === '/' ? 'lines' : '句'}
+          </p>
+        </div>
+      </div>
+
+      <div className="stages" role="tablist">
+        {STAGES.map((s) => (
+          <button
+            key={s}
+            role="tab"
+            className="stage-tab"
+            aria-selected={stage === s}
+            onClick={() => goStage(s)}
+          >
+            {t[s]}
+          </button>
+        ))}
+      </div>
+
+      <div className="panel">
+        <p className="stage-desc">{t[`${stage}Desc`]}</p>
+
+        {stage === 'blind' && <BlindStage {...shared} onDone={() => goStage('close')} />}
+        {stage === 'close' && <CloseStage {...shared} onDone={() => goStage('shadow')} />}
+        {stage === 'shadow' && <ShadowStage {...shared} onDone={() => goStage('score')} />}
+        {stage === 'score' && <ScoreStage {...shared} onDone={() => setFinished(true)} />}
+
+        {noVoice && <p className="note warn">{t.noVoice}</p>}
+        {lesson.needsAudio && <ReattachNote lesson={lesson} t={t} />}
+        {lesson.source.kind === 'tts' && !noVoice && !lesson.needsAudio && (
+          <p className="note">{t.voiceHint}</p>
+        )}
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ shared */
+
+type StageProps = {
+  lesson: Lesson
+  cue: number
+  goCue: (n: number) => void
+  play: (from: number, to: number) => Promise<void>
+  stop: () => void
+  playing: boolean
+  activeCue: number
+  /** Owned by StudyLoop, because `play` closes over it - a per-stage copy would
+   *  update the buttons while leaving playback at the old speed. */
+  rate: number
+  setRate: (n: number) => void
+  t: Copy
+  onDone: () => void
+}
+
+function RatePicker({ rate, setRate, t }: { rate: number; setRate: (n: number) => void; t: Copy }) {
+  return (
+    <div className="rates" role="group" aria-label={t.speed}>
+      {[0.6, 0.8, 1].map((r) => (
+        <button key={r} className="rate" aria-pressed={rate === r} onClick={() => setRate(r)}>
+          {r}×
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function CueNav({ cue, lesson, goCue, t, onDone }: StageProps) {
+  const last = cue >= lesson.cues.length - 1
+  return (
+    <div className="footer-nav">
+      <button className="btn ghost" onClick={() => goCue(cue - 1)} disabled={cue === 0}>
+        ← {t.prev}
+      </button>
+      <span className="spacer" />
+      {last ? (
+        <button className="btn primary" onClick={onDone}>
+          {t.nextStage} →
+        </button>
+      ) : (
+        <button className="btn" onClick={() => goCue(cue + 1)}>
+          {t.next} →
+        </button>
+      )}
+    </div>
+  )
+}
+
+const PlayIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M8 5v14l11-7z" />
+  </svg>
+)
+const StopIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="6" y="6" width="12" height="12" rx="2" />
+  </svg>
+)
+
+/* ------------------------------------------------------------------- blind */
+
+function BlindStage({ lesson, play, stop, playing, activeCue, rate, setRate, t, onDone }: StageProps) {
+  const [heardThrough, setHeardThrough] = useState(false)
+
+  // Deliberately no text anywhere on this screen. The whole point of the stage is to
+  // sit with not understanding, and a visible transcript makes that impossible.
+  return (
+    <>
+      <button
+        className={`bigplay${playing ? ' playing' : ''}`}
+        onClick={async () => {
+          if (playing) return stop()
+          await play(0, lesson.cues.length - 1)
+          setHeardThrough(true)
+        }}
+        aria-label={playing ? t.stop : t.playAll}
+      >
+        {playing ? <StopIcon /> : <PlayIcon />}
+      </button>
+
+      <p className="counter">
+        {activeCue >= 0 ? `${activeCue + 1} ${t.of} ${lesson.cues.length}` : `${lesson.cues.length}`}
+      </p>
+      <div className="dots" aria-hidden="true">
+        {lesson.cues.map((c, i) => (
+          <i key={c.id} className={i === activeCue ? 'on' : i < activeCue ? 'done' : ''} />
+        ))}
+      </div>
+
+      <div className="controls">
+        <RatePicker rate={rate} setRate={setRate} t={t} />
+      </div>
+
+      <div className="footer-nav">
+        <span className="spacer" />
+        <button className={`btn${heardThrough ? ' primary' : ''}`} onClick={onDone}>
+          {t.nextStage} →
+        </button>
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------- close */
+
+function CloseStage(props: StageProps) {
+  const { lesson, cue, play, playing, stop, rate, setRate, t } = props
+  const [showText, setShowText] = useState(false)
+  const [showTranslation, setShowTranslation] = useState(false)
+
+  // Reset the reveals on every new line, or the stage stops testing anything.
+  useEffect(() => {
+    setShowText(false)
+    setShowTranslation(false)
+  }, [cue])
+
+  const line = lesson.cues[cue]
+
+  return (
+    <>
+      <p className="counter">
+        {cue + 1} {t.of} {lesson.cues.length}
+      </p>
+
+      {showText ? (
+        <p className="line" lang={lesson.lang}>
+          {line.text}
+        </p>
+      ) : (
+        <p className="line blank">🔊</p>
+      )}
+
+      {showTranslation && line.translation && (
+        <p className="translation" lang={lesson.translationLang}>
+          {line.translation}
+        </p>
+      )}
+
+      <div className="controls">
+        <button className="btn primary" onClick={() => (playing ? stop() : play(cue, cue))}>
+          {playing ? t.stop : t.replay}
+        </button>
+        <button className="btn" onClick={() => setShowText((v) => !v)}>
+          {showText ? t.hide : t.revealText}
+        </button>
+        {line.translation && (
+          <button className="btn" onClick={() => setShowTranslation((v) => !v)}>
+            {showTranslation ? t.hide : t.revealTranslation}
+          </button>
+        )}
+        <RatePicker rate={rate} setRate={setRate} t={t} />
+      </div>
+
+      <CueNav {...props} />
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ shadow */
+
+function ShadowStage(props: StageProps) {
+  const { lesson, cue, play, playing, stop, rate, setRate, t } = props
+  const line = lesson.cues[cue]
+  const mic = useMic(lesson.lang)
+  const { reset } = mic
+
+  // Drop the previous recording when the line changes, so the playback button never
+  // plays back a take belonging to a different sentence.
+  useEffect(() => reset(), [cue, reset])
+
+  return (
+    <>
+      <p className="counter">
+        {cue + 1} {t.of} {lesson.cues.length}
+      </p>
+      <p className="line" lang={lesson.lang}>
+        {line.text}
+      </p>
+      {line.translation && (
+        <p className="translation" lang={lesson.translationLang}>
+          {line.translation}
+        </p>
+      )}
+
+      <div className="controls">
+        <button className="btn" onClick={() => (playing ? stop() : play(cue, cue))}>
+          {playing ? t.stop : t.original}
+        </button>
+
+        {mic.state === 'recording' ? (
+          <button className="btn rec" onClick={() => void mic.finish()}>
+            <span className="recording-dot" />
+            {t.stopRecord}
+          </button>
+        ) : (
+          <button className="btn primary" onClick={() => void mic.begin()} disabled={mic.state === 'working'}>
+            {t.record}
+          </button>
+        )}
+
+        {mic.attempt?.audioUrl && (
+          <button className="btn" onClick={() => new Audio(mic.attempt!.audioUrl!).play()}>
+            ▶ {t.yourVoice}
+          </button>
+        )}
+
+        <RatePicker rate={rate} setRate={setRate} t={t} />
+      </div>
+
+      <MicNotes mic={mic} t={t} />
+      <CueNav {...props} />
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------- score */
+
+function ScoreStage(props: StageProps) {
+  const { lesson, cue, play, playing, stop, t } = props
+  const line = lesson.cues[cue]
+  const mic = useMic(lesson.lang)
+  const { reset } = mic
+  const [score, setScore] = useState<Score | null>(null)
+
+  useEffect(() => {
+    setScore(null)
+    reset()
+  }, [cue, reset])
+
+  const attempt = async () => {
+    const result = await mic.finish()
+    if (result?.heard == null) return
+    const next = scoreAttempt(line.text, result.heard, lesson.lang)
+    setScore(next)
+    recordScore(lesson.id, line.id, next.percent)
+  }
+
+  const hint = score && { strong: t.scoreStrong, fair: t.scoreFair, weak: t.scoreWeak }[band(score.percent)]
+
+  return (
+    <>
+      <p className="counter">
+        {cue + 1} {t.of} {lesson.cues.length}
+      </p>
+
+      {score ? (
+        <>
+          <div className="scoreline">
+            <span className={`scorenum ${band(score.percent)}`}>{score.percent}</span>
+            <span className="scorehint">{hint}</span>
+          </div>
+          <p className="tokens" lang={lesson.lang}>
+            {score.tokens.map((tok, i) => (
+              <span key={i} className={tok.hit ? '' : 'miss'}>
+                {tok.token}
+                {i < score.tokens.length - 1 ? ' ' : ''}
+              </span>
+            ))}
+          </p>
+          <p className="heard">
+            <b>{t.heard}</b>
+            <br />
+            {mic.attempt?.heard || '—'}
+          </p>
+          <p className="translation" lang={lesson.translationLang}>
+            {line.translation}
+          </p>
+        </>
+      ) : (
+        <p className="line blank">
+          {mic.state === 'recording' ? t.listening : line.translation || '🎙'}
+        </p>
+      )}
+
+      <div className="controls">
+        {mic.state === 'recording' ? (
+          <button className="btn rec" onClick={() => void attempt()}>
+            <span className="recording-dot" />
+            {t.stopRecord}
+          </button>
+        ) : (
+          <button
+            className="btn primary"
+            onClick={() => {
+              setScore(null)
+              void mic.begin()
+            }}
+            disabled={mic.state === 'working' || !recognitionSupported}
+          >
+            {score ? t.tryAgain : t.record}
+          </button>
+        )}
+        <button className="btn" onClick={() => (playing ? stop() : play(cue, cue))}>
+          {playing ? t.stop : t.original}
+        </button>
+        {mic.attempt?.audioUrl && (
+          <button className="btn ghost" onClick={() => new Audio(mic.attempt!.audioUrl!).play()}>
+            ▶ {t.yourVoice}
+          </button>
+        )}
+      </div>
+
+      {!recognitionSupported && <p className="note warn">{t.noRecognition}</p>}
+      <MicNotes mic={mic} t={t} />
+      <CueNav {...props} onDone={props.onDone} />
+    </>
+  )
+}
+
+/* --------------------------------------------------------------------- mic */
+
+type Mic = ReturnType<typeof useMic>
+
+function useMic(lang: string) {
+  const [state, setState] = useState<'idle' | 'recording' | 'working'>('idle')
+  const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const session = useRef<Session | null>(null)
+  const lastUrl = useRef<string | null>(null)
+
+  const reset = useCallback(() => {
+    if (lastUrl.current) {
+      URL.revokeObjectURL(lastUrl.current) // recordings add up fast otherwise
+      lastUrl.current = null
+    }
+    setAttempt(null)
+    setState('idle')
+  }, [])
+
+  const begin = useCallback(async () => {
+    reset()
+    setState('working')
+    try {
+      session.current = await startAttempt(lang)
+      setState('recording')
+    } catch {
+      setState('idle')
+      setAttempt({ audioUrl: null, heard: null, error: 'not-allowed' })
+    }
+  }, [lang, reset])
+
+  const finish = useCallback(async () => {
+    const current = session.current
+    if (!current) return null
+    session.current = null
+    setState('working')
+    const result = await current.stop()
+    lastUrl.current = result.audioUrl
+    setAttempt(result)
+    setState('idle')
+    return result
+  }, [])
+
+  useEffect(() => () => void session.current?.stop(), []) // release the mic on unmount
+
+  return { state, attempt, begin, finish, reset }
+}
+
+function MicNotes({ mic, t }: { mic: Mic; t: Copy }) {
+  const { attempt } = mic
+  if (!attempt) return null
+  if (attempt.error === 'not-allowed' || attempt.error === 'service-not-allowed') {
+    return <p className="note warn">{t.micDenied}</p>
+  }
+  if (!attempt.audioUrl && attempt.heard == null) {
+    return <p className="note warn">{t.noMic}</p>
+  }
+  return null
+}
+
+/* ---------------------------------------------------------------- reattach */
+
+function ReattachNote({ lesson, t }: { lesson: Lesson; t: Copy }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <p className="note">
+      {t.reattachNote}{' '}
+      <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => input.current?.click()}>
+        {t.reattach}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="audio/*,video/*"
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) reattachAudio(lesson.id, URL.createObjectURL(file))
+        }}
+      />
+    </p>
+  )
+}
