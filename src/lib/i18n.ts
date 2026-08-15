@@ -10,7 +10,7 @@ import { useStore } from './store.ts'
 const COPY = {
   'zh-TW': {
     appName: 'Echoloop 回聲',
-    tagline: '用你自己的內容，把聽力練成反射動作',
+    tagline: '用自製內容，把聽力練成反射動作',
     loopSummary: '每一課完整走過四個階段：先盲聽掌握節奏，再精聽拆解內容，接著跟讀模仿，最後不看原文驗收。',
     library: '課程庫',
     import: '匯入',
@@ -76,7 +76,7 @@ const COPY = {
     scoreWeak: '請多聽幾次原音，並放慢速度重新朗讀',
 
     // Import
-    importTitle: '匯入你自己的內容',
+    importTitle: '自行匯入課程',
     importIntro: '請選擇音檔或影片，並貼上對應的字幕。支援 SRT、VTT，或一行一句的純文字。',
     youtubeLabel: 'YouTube 影片網址',
     youtubeNote: '貼上 YouTube 影片網址即可用於練習。影片以 YouTube 官方嵌入播放器播放，不會下載任何檔案，因此這類課程需連線使用。',
